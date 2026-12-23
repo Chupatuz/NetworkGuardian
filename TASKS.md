@@ -22,7 +22,9 @@
 - [x] Preserve raw hop text and extract responding hop count and IPv4 address.
 - [x] Add an explicit timeout result for route tracing.
 - [x] Reject invalid stability sample counts instead of dividing by zero.
-- [ ] Run expanded unit test suite — expected 9 tests.
+- [x] Remove unsupported `-q` option from the Windows `tracert` command.
+- [x] Distinguish a failed tracert command with empty output from filtered hop responses.
+- [ ] Run expanded unit test suite — expected 10 tests.
 - [ ] Run live diagnostics and inspect the route output.
 - [ ] Verify JSON mode after the latest update.
 - [ ] Test behavior when internet access is unavailable.
