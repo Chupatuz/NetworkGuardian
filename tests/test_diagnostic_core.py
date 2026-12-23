@@ -79,6 +79,25 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertEqual(result["hops"][0]["address"], "192.168.1.1")
         self.assertEqual(result["hops"][1]["responses"], 0)
 
+    def test_route_address_without_timing_is_not_counted_as_a_response(self):
+        completed = type(
+            "Completed",
+            (),
+            {
+                "stdout": "Tracing route to example.test\\n  1    *    *    *    172.66.147.243\\n",
+                "returncode": 0,
+            },
+        )()
+        with patch(
+            "src.network_guardian.diagnostic_core.subprocess.run",
+            return_value=completed,
+        ):
+            result = check_route("example.test", max_hops=1)
+        self.assertEqual(result["status"], "no_reply")
+        self.assertEqual(result["responding_hops"], 0)
+        self.assertEqual(result["hops"][0]["address"], "172.66.147.243")
+        self.assertEqual(result["hops"][0]["responses"], 0)
+
     def test_route_command_failure_is_not_reported_as_filtered_hops(self):
         completed = type("Completed", (), {"stdout": "", "returncode": 1})()
         with patch(
