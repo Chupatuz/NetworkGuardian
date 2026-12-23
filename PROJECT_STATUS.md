@@ -5,32 +5,33 @@
 **Current stage:** QUEST 001 — Diagnostic Core  
 **Active development branch:** `dev/quest-001-diagnostic-core`
 
-## Completed in the repository
+## Implemented
 
-- Created the first development branch from `main`.
-- Added a Python command-line entry point (`main.py`).
-- Added the first diagnostic core using only the Python standard library.
-- Added initial unit tests.
-- Added a README with launch instructions.
-- Added a Python-oriented `.gitignore`.
+- Windows IPv4 default gateway detection.
+- Local IPv4 address detection.
+- Gateway ICMP ping check with a warning that no reply is not proof of failure.
+- External TCP connectivity check to `1.1.1.1:443`.
+- Five repeated TCP connection attempts for a basic stability sample.
+- DNS resolution through the Windows system resolver.
+- HTTPS/TLS handshake check.
+- HTTPS GET request and HTTP response status check.
+- Human-readable and JSON reports.
+- Unit tests for route parsing, local address failure, DNS, HTTP status, and partial TCP sample failures.
 
-## Implemented checks
+## Verification
 
-- Read the Windows IPv4 default gateway from the route table.
-- Detect the local IPv4 address selected for an outbound route.
-- Check ICMP response from the default gateway (a missing response is not treated as proof of failure).
-- Check outbound TCP connectivity to `1.1.1.1:443`.
-- Resolve a target domain using the system DNS resolver.
-- Establish TCP/TLS to a target domain.
-- Measure elapsed time for checks and produce a human-readable or JSON report.
+- Owner ran the initial version on Windows 10 / Python 3.14.7.
+- Initial test suite: 4 tests passed.
+- Initial live checks succeeded for gateway, external TCP, DNS, and TLS.
+- The latest HTTP and TCP stability additions have been committed but are awaiting local execution and verification.
 
-## Not yet verified
+## Important measurement limits
 
-- The code has been committed to the development branch, but has not yet been executed on the owner's Windows machine.
-- Unit tests have not yet been run in the target environment.
-- Python 3.14 compatibility must be confirmed by running the tests.
-- DNS server identity, HTTP status/content, packet loss statistics, and traceroute are not implemented yet.
+- The repeated stability sample measures TCP connection setup, not ICMP round-trip time and not packet loss.
+- HTTP status codes such as 403 or 404 still mean that an HTTP server answered; they do not automatically mean the site is unavailable.
+- The gateway ping result can be affected by ICMP filtering.
+- No conclusion about censorship or blocking is made from one failed check.
 
 ## Next action
 
-The owner should pull the development branch locally, run the unit tests, then run the diagnostic program and share the output. Fix issues found before merging into `main`.
+Pull the latest development branch and run the test suite and live diagnostic command. Review the HTTP status and TCP stability output before adding route tracing and more detailed DNS analysis.
