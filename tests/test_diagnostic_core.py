@@ -5,6 +5,7 @@ from src.network_guardian.diagnostic_core import (
     check_connection_stability,
     check_dns,
     check_http,
+    check_route,
     get_default_gateway,
     get_local_ip,
 )
@@ -51,6 +52,40 @@ class DiagnosticCoreTests(unittest.TestCase):
             result = check_http("example.test")
         self.assertEqual(result["http_status"], 200)
         connection.close.assert_called_once()
+
+    def test_stability_rejects_zero_samples(self):
+        result = check_connection_stability(samples=0)
+        self.assertEqual(result["status"], "error")
+        self.assertIn("не меньше 1", result["message"])
+
+    def test_route_parses_responding_hop(self):
+        completed = type(
+            "Completed",
+            (),
+            {
+                "stdout": "Tracing route to example.test\n  1    <1 ms    192.168.1.1\n  2     *       Request timed out.\n",
+                "returncode": 0,
+            },
+        )()
+        with patch(
+            "src.network_guardian.diagnostic_core.subprocess.run",
+            return_value=completed,
+        ):
+            result = check_route("example.test", max_hops=2)
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["responding_hops"], 1)
+        self.assertEqual(result["hops"][0]["address"], "192.168.1.1")
+        self.assertEqual(result["hops"][1]["responses"], 0)
+
+    def test_route_timeout_is_reported(self):
+        import subprocess
+
+        with patch(
+            "src.network_guardian.diagnostic_core.subprocess.run",
+            side_effect=subprocess.TimeoutExpired("tracert", 10),
+        ):
+            result = check_route("example.test")
+        self.assertEqual(result["status"], "timeout")
 
     def test_stability_reports_failed_attempts(self):
         good_connection = MagicMock()
