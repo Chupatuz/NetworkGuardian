@@ -1,14 +1,12 @@
-"""Network Guardian: first standard-library diagnostic core.
-
-This module performs read-only network checks. It does not change network settings.
-"""
+"""Network Guardian: read-only network diagnostics using the Python standard library."""
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
-import re
 import socket
 import ssl
+import statistics
 import subprocess
 import time
 from datetime import datetime, timezone
@@ -18,6 +16,7 @@ from typing import Any
 DEFAULT_TARGET = "example.com"
 EXTERNAL_TEST_IP = "1.1.1.1"
 TIMEOUT_SECONDS = 3.0
+STABILITY_SAMPLES = 5
 
 
 def _timed_check(function):
@@ -25,7 +24,7 @@ def _timed_check(function):
     try:
         result = function()
         return result, round((time.perf_counter() - started) * 1000, 2)
-    except Exception as exc:  # Network errors are expected diagnostic results.
+    except Exception as exc:
         return {"status": "error", "error": str(exc)}, round(
             (time.perf_counter() - started) * 1000, 2
         )
@@ -108,6 +107,49 @@ def check_external_connection() -> dict[str, Any]:
         }
 
 
+def check_connection_stability(samples: int = STABILITY_SAMPLES) -> dict[str, Any]:
+    """Measure repeated TCP connection attempts; this is not ICMP packet loss."""
+    durations: list[float] = []
+    failures = 0
+
+    for _ in range(samples):
+        started = time.perf_counter()
+        try:
+            connection = socket.create_connection(
+                (EXTERNAL_TEST_IP, 443), timeout=2.0
+            )
+            connection.close()
+            durations.append((time.perf_counter() - started) * 1000)
+        except OSError:
+            failures += 1
+
+    successes = len(durations)
+    if successes == 0:
+        status = "error"
+    elif failures:
+        status = "partial"
+    else:
+        status = "ok"
+
+    result: dict[str, Any] = {
+        "status": status,
+        "attempts": samples,
+        "successful_attempts": successes,
+        "failed_attempts": failures,
+        "failed_attempt_percent": round(failures / samples * 100, 1),
+        "measurement": "TCP connection setup time; not ICMP latency or packet loss",
+    }
+    if durations:
+        result.update(
+            {
+                "min_ms": round(min(durations), 2),
+                "average_ms": round(statistics.mean(durations), 2),
+                "max_ms": round(max(durations), 2),
+            }
+        )
+    return result
+
+
 def check_dns(hostname: str) -> dict[str, Any]:
     addresses = sorted(
         {
@@ -132,6 +174,31 @@ def check_https(hostname: str) -> dict[str, Any]:
             }
 
 
+def check_http(hostname: str) -> dict[str, Any]:
+    """Request the site's root page and report its HTTP response status."""
+    connection = http.client.HTTPSConnection(
+        hostname, 443, timeout=TIMEOUT_SECONDS, context=ssl.create_default_context()
+    )
+    try:
+        connection.request(
+            "GET", "/", headers={"User-Agent": "NetworkGuardian/0.1"}
+        )
+        response = connection.getresponse()
+        response.read(1024)
+        return {
+            "status": "ok",
+            "http_status": response.status,
+            "reason": response.reason,
+            "message": (
+                "Сайт вернул HTTP-ответ."
+                if response.status < 500
+                else "Сайт доступен, но вернул серверную ошибку HTTP."
+            ),
+        }
+    finally:
+        connection.close()
+
+
 def run_diagnostics(target: str = DEFAULT_TARGET) -> dict[str, Any]:
     gateway = get_default_gateway()
     local_ip = get_local_ip(gateway or EXTERNAL_TEST_IP)
@@ -143,6 +210,10 @@ def run_diagnostics(target: str = DEFAULT_TARGET) -> dict[str, Any]:
     external["duration_ms"] = elapsed
     checks["external_tcp"] = external
 
+    stability, elapsed = _timed_check(check_connection_stability)
+    stability["duration_ms"] = elapsed
+    checks["connection_stability"] = stability
+
     dns, elapsed = _timed_check(lambda: check_dns(target))
     dns["duration_ms"] = elapsed
     checks["dns"] = dns
@@ -150,6 +221,10 @@ def run_diagnostics(target: str = DEFAULT_TARGET) -> dict[str, Any]:
     https, elapsed = _timed_check(lambda: check_https(target))
     https["duration_ms"] = elapsed
     checks["https"] = https
+
+    http, elapsed = _timed_check(lambda: check_http(target))
+    http["duration_ms"] = elapsed
+    checks["http"] = http
 
     return {
         "application": "Network Guardian",
@@ -163,7 +238,8 @@ def run_diagnostics(target: str = DEFAULT_TARGET) -> dict[str, Any]:
         "checks": checks,
         "note": (
             "Отсутствие ответа на отдельную проверку не всегда означает блокировку "
-            "или неисправность. Результаты показывают только то, что проверено."
+            "или неисправность. TCP-измерения не являются измерением ICMP-потерь. "
+            "Результаты показывают только то, что проверено."
         ),
     }
 
@@ -180,16 +256,24 @@ def print_report(report: dict[str, Any], as_json: bool = False) -> None:
     print(f"Шлюз по умолчанию:  {network['default_gateway'] or 'не найден'}")
     print("\nПроверки:")
     for name, result in report["checks"].items():
-        status = result.get("status", "unknown")
-        print(f"  {name}: {status}")
+        print(f"  {name}: {result.get('status', 'unknown')}")
         if "message" in result:
             print(f"    {result['message']}")
         if "addresses" in result:
             print(f"    IP: {', '.join(result['addresses'])}")
         if "tls_version" in result:
             print(f"    TLS: {result['tls_version']}")
+        if "http_status" in result:
+            print(f"    HTTP: {result['http_status']} {result['reason']}")
         if "duration_ms" in result:
-            print(f"    Время: {result['duration_ms']} мс")
+            print(f"    Время проверки: {result['duration_ms']} мс")
+        if "average_ms" in result:
+            print(
+                "    TCP-подключения: "
+                f"{result['successful_attempts']}/{result['attempts']}, "
+                f"среднее {result['average_ms']} мс, "
+                f"неудачные попытки {result['failed_attempt_percent']}%"
+            )
         if "error" in result:
             print(f"    Ошибка: {result['error']}")
     print(f"\nПримечание: {report['note']}")
