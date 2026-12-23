@@ -17,33 +17,53 @@
 - HTTPS GET request and HTTP response status check.
 - Basic Windows route tracing through `tracert`, with a bounded hop count and timeout.
 - Human-readable and JSON reports.
-- Unit tests for route parsing, route timeout, invalid stability sample count, and existing core checks.
+- Unit tests for core checks, route parsing (including Russian Windows millisecond output), route timeout/command failure, and stability validation.
 
-## Verification
+## Latest owner verification
 
-**Owner verification on Windows 10 / Python 3.14.7 — 2026-12-24**
+**Environment:** Windows 10 / Python 3.14.7  
+**Date:** 2026-12-24
 
-- Previous test suite: **6 tests passed**.
-- Live gateway ping: successful.
-- External TCP connection: successful.
-- TCP stability sample: 5/5 successful; 0% failed attempts; average connection setup time 8.38 ms.
-- DNS resolution for example.com: successful; two IPv4 addresses returned.
-- HTTPS/TLS: successful; TLSv1.3.
-- HTTP: successful; server returned 200 OK.
-- Human-readable report: successful.
+- Unit tests: **12/12 passed**.
+- Local IPv4: `192.168.0.10`.
+- Default gateway: `192.168.0.1`; gateway ICMP check succeeded.
+- External TCP to `1.1.1.1:443`: succeeded (4.31 ms in the reported run).
+- TCP stability sample: **5/5 successful**, 0% failed attempts (average 3.17 ms in the reported run).
+- DNS resolution for `example.com`: succeeded; two IPv4 addresses returned.
+- HTTPS/TLS: succeeded; TLSv1.3.
+- HTTP: succeeded; HTTP 200 OK.
+- Route analysis: succeeded in parsing one hop, `172.66.147.243`, with **3 responses**.
+- Human-readable report: verified in this run.
 
-**Route-analysis verification:** owner ran the expanded suite on Windows 10 / Python 3.14.7 — **10/10 tests passed**. Live `tracert` returned a destination IP in a hop line but no parsed response times. This exposed an overly permissive success criterion; a follow-up correction now counts a hop as responding only when at least one response time is parsed. The live route result must be rechecked after this correction.
+JSON mode was run successfully before this latest parser correction, but has **not yet been rechecked after the latest update**.
 
-## Important measurement limits
+## Measurement limits and interpretation
 
-- The repeated stability sample measures TCP connection setup, not ICMP round-trip time and not packet loss.
+- The repeated stability sample measures TCP connection setup time, not ICMP round-trip time and not packet loss.
 - Five attempts are only a short sample and do not establish long-term connection quality.
+- The latest route result contains one parsed hop. This confirms parsing of the observed `tracert` output, not a complete end-to-end map of every intermediate router.
 - Traceroute replies may be filtered by routers or firewalls. Missing hop responses do not prove that the route or destination is broken.
-- The current route parser preserves raw hop text and extracts IPv4 addresses and response counts; a hop is counted as responding only when a response time is parsed. It does not identify the owner or country of each hop.
+- The route parser preserves raw hop text and extracts IPv4 addresses and response counts. A hop is counted as responding only when response times are parsed.
 - HTTP status codes such as 403 or 404 still mean that an HTTP server answered; they do not automatically mean the site is unavailable.
-- The gateway ping result can be affected by ICMP filtering.
+- Gateway ping can be affected by ICMP filtering.
 - No conclusion about censorship or blocking is made from one failed check.
+- Different DNS resolvers may return different IP addresses because of CDNs and geographic distribution; a difference alone is not proof of a fault.
+
+## Not implemented yet
+
+- Windows graphical interface and ordinary-user / expert modes.
+- DNS server identification and comparison with independent resolvers.
+- Persistent history and continuous monitoring.
+- Access restriction analysis and smart explanations.
+- Notifications, installer, premium features, accounts, or cloud services.
 
 ## Next action
 
-Verify the route-response counting correction and expanded tests on Windows. Then improve DNS diagnostics, including resolver information where it can be obtained reliably, and test behavior with no internet access.
+Start QUEST 002 — DNS Diagnostics:
+1. Identify DNS servers configured in Windows using a robust method.
+2. Test the Windows system resolver.
+3. Compare with an independent resolver (initially Cloudflare 1.1.1.1).
+4. Report timeouts and differences without treating different answers as proof of blocking.
+5. Add unit tests and verify behavior on the owner's Windows machine.
+
+Before moving on, re-run `python main.py --json` once after the latest route parser update.
