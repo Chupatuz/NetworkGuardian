@@ -15,14 +15,15 @@
 - DNS resolution through the Windows system resolver.
 - HTTPS/TLS handshake check.
 - HTTPS GET request and HTTP response status check.
+- Basic Windows route tracing through `tracert`, with a bounded hop count and timeout.
 - Human-readable and JSON reports.
-- Unit tests for route parsing, local address failure, DNS, HTTP status, and partial TCP sample failures.
+- Unit tests for route parsing, route timeout, invalid stability sample count, and existing core checks.
 
 ## Verification
 
 **Owner verification on Windows 10 / Python 3.14.7 — 2026-12-24**
 
-- Latest test suite: **6 tests passed**.
+- Previous test suite: **6 tests passed**.
 - Live gateway ping: successful.
 - External TCP connection: successful.
 - TCP stability sample: 5/5 successful; 0% failed attempts; average connection setup time 8.38 ms.
@@ -31,16 +32,18 @@
 - HTTP: successful; server returned 200 OK.
 - Human-readable report: successful.
 
-The current core has therefore passed its first complete local verification. JSON mode was verified in the earlier iteration; rerun it after future changes.
+**Latest route-analysis update:** implemented on the development branch; the expanded 9-test suite and live route output have not yet been verified on the owner's PC.
 
 ## Important measurement limits
 
 - The repeated stability sample measures TCP connection setup, not ICMP round-trip time and not packet loss.
 - Five attempts are only a short sample and do not establish long-term connection quality.
+- Traceroute replies may be filtered by routers or firewalls. Missing hop responses do not prove that the route or destination is broken.
+- The current route parser preserves raw hop text and extracts IPv4 addresses and response counts; it does not identify the owner or country of each hop.
 - HTTP status codes such as 403 or 404 still mean that an HTTP server answered; they do not automatically mean the site is unavailable.
 - The gateway ping result can be affected by ICMP filtering.
 - No conclusion about censorship or blocking is made from one failed check.
 
 ## Next action
 
-Continue QUEST 001 with more robust DNS diagnostics and route analysis. Add tests for timeout and unavailable-network scenarios before treating the diagnostic core as complete.
+Verify the new route check and expanded tests on Windows. Then improve DNS diagnostics, including resolver information where it can be obtained reliably, and test behavior with no internet access.
