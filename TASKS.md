@@ -2,7 +2,7 @@
 
 ## QUEST 001 — Diagnostic Core
 
-### Implemented
+### Implemented and locally verified
 - [x] Create isolated development branch.
 - [x] Add command-line entry point.
 - [x] Detect default gateway and local IPv4.
@@ -12,24 +12,20 @@
 - [x] Check HTTPS/TLS handshake.
 - [x] Check HTTP response status.
 - [x] Add repeated TCP connection stability sample.
-- [x] Produce readable and JSON reports.
-- [x] Add unit tests for core checks.
+- [x] Produce readable report.
+- [x] Run latest unit test suite on Windows 10 / Python 3.14.7 — 6/6 passed.
+- [x] Run live diagnostics — gateway, external TCP, DNS, TLS, and HTTP checks succeeded.
+- [x] Confirm stability sample — 5/5 TCP attempts succeeded in the recorded run.
 
-### Verified by owner
-- [x] Initial four-test suite passed on Windows 10 / Python 3.14.7.
-- [x] Initial live gateway, TCP, DNS, and TLS checks succeeded.
-
-### Awaiting verification after latest update
-- [ ] Pull latest `dev/quest-001-diagnostic-core`.
-- [ ] Run `python -m unittest discover -s tests -v`.
-- [ ] Run `python main.py` and inspect HTTP + stability checks.
-- [ ] Run `python main.py --json`.
-- [ ] Test with internet unavailable and record results.
-- [ ] Fix any issues revealed by real execution.
+### Remaining in QUEST 001
+- [ ] Verify JSON mode after the latest update.
+- [ ] Test behavior when internet access is unavailable.
+- [ ] Add timeout and failure scenario tests.
+- [ ] Improve DNS diagnostics and identify resolver details where possible.
+- [ ] Add route analysis.
+- [ ] Review measurement terminology and avoid presenting TCP failures as packet loss.
+- [ ] Review and merge the completed quest into `main`.
 
 ### Later improvements
-- [ ] Improve DNS diagnostics and identify resolver details where possible.
-- [ ] Add reliable latency and packet-loss measurements with clear methodology.
-- [ ] Add route analysis.
-- [ ] Add timeout and failure scenario tests.
-- [ ] Review and merge the completed quest into `main`.
+- [ ] Add reliable latency and packet-loss measurements with a clearly documented method.
+- [ ] Expand testing across different Windows network configurations.
