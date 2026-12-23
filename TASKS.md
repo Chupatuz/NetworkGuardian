@@ -2,25 +2,34 @@
 
 ## QUEST 001 — Diagnostic Core
 
-### Done in repository
+### Implemented
 - [x] Create isolated development branch.
 - [x] Add command-line entry point.
-- [x] Implement first read-only network checks.
-- [x] Add initial unit tests.
-- [x] Add README and .gitignore.
+- [x] Detect default gateway and local IPv4.
+- [x] Check gateway ICMP response with safe interpretation.
+- [x] Check external TCP connectivity.
+- [x] Resolve target domain through system DNS.
+- [x] Check HTTPS/TLS handshake.
+- [x] Check HTTP response status.
+- [x] Add repeated TCP connection stability sample.
+- [x] Produce readable and JSON reports.
+- [x] Add unit tests for core checks.
 
-### Awaiting local verification
-- [ ] Pull `dev/quest-001-diagnostic-core` into the local working copy.
-- [ ] Run unit tests on Windows 10 / Python 3.14.7.
-- [ ] Run the diagnostic report with the default target.
-- [ ] Run the JSON output mode.
+### Verified by owner
+- [x] Initial four-test suite passed on Windows 10 / Python 3.14.7.
+- [x] Initial live gateway, TCP, DNS, and TLS checks succeeded.
+
+### Awaiting verification after latest update
+- [ ] Pull latest `dev/quest-001-diagnostic-core`.
+- [ ] Run `python -m unittest discover -s tests -v`.
+- [ ] Run `python main.py` and inspect HTTP + stability checks.
+- [ ] Run `python main.py --json`.
 - [ ] Test with internet unavailable and record results.
 - [ ] Fix any issues revealed by real execution.
 
 ### Later improvements
-- [ ] Add HTTP response/status check.
-- [ ] Improve DNS diagnostics and report which resolver is used where possible.
-- [ ] Add latency samples and packet-loss measurements with clear methodology.
+- [ ] Improve DNS diagnostics and identify resolver details where possible.
+- [ ] Add reliable latency and packet-loss measurements with clear methodology.
 - [ ] Add route analysis.
-- [ ] Add more tests for timeout and DNS failure scenarios.
+- [ ] Add timeout and failure scenario tests.
 - [ ] Review and merge the completed quest into `main`.
