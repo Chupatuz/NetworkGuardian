@@ -167,7 +167,7 @@ def check_route(hostname: str, max_hops: int = 8) -> dict[str, Any]:
 
     try:
         completed = subprocess.run(
-            ["tracert", "-d", "-4", "-h", str(max_hops), "-q", "1", "-w", "700", hostname],
+            ["tracert", "-d", "-4", "-h", str(max_hops), "-w", "700", hostname],
             capture_output=True,
             text=True,
             encoding="mbcs",
@@ -184,6 +184,20 @@ def check_route(hostname: str, max_hops: int = 8) -> dict[str, Any]:
         return {
             "status": "error",
             "message": f"Не удалось выполнить tracert: {exc}",
+        }
+
+    if completed.returncode != 0 and not completed.stdout.strip():
+        return {
+            "status": "error",
+            "message": (
+                "Windows tracert завершился с ошибкой и не вернул вывод. "
+                "Проверьте параметры команды и доступность системной утилиты."
+            ),
+            "destination": hostname,
+            "hops": [],
+            "responding_hops": 0,
+            "max_hops": max_hops,
+            "return_code": completed.returncode,
         }
 
     hops: list[dict[str, Any]] = []
