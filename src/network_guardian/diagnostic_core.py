@@ -218,7 +218,7 @@ def check_route(hostname: str, max_hops: int = 8) -> dict[str, Any]:
             }
         )
 
-    responding_hops = sum(1 for hop in hops if hop["responses"] > 0 or hop["address"])
+    responding_hops = sum(1 for hop in hops if hop["responses"] > 0)
     if responding_hops:
         status = "ok"
         message = "Получены ответы как минимум от одного узла маршрута."
