@@ -1,8 +1,10 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from src.network_guardian.diagnostic_core import (
+    check_connection_stability,
     check_dns,
+    check_http,
     get_default_gateway,
     get_local_ip,
 )
@@ -37,6 +39,31 @@ class DiagnosticCoreTests(unittest.TestCase):
             return_value=fake_result,
         ):
             self.assertEqual(check_dns("example.test")["addresses"], ["203.0.113.10"])
+
+    def test_http_reports_server_status_code(self):
+        response = MagicMock(status=200, reason="OK")
+        connection = MagicMock()
+        connection.getresponse.return_value = response
+        with patch(
+            "src.network_guardian.diagnostic_core.http.client.HTTPSConnection",
+            return_value=connection,
+        ):
+            result = check_http("example.test")
+        self.assertEqual(result["http_status"], 200)
+        connection.close.assert_called_once()
+
+    def test_stability_reports_failed_attempts(self):
+        good_connection = MagicMock()
+        with patch(
+            "src.network_guardian.diagnostic_core.socket.create_connection",
+            side_effect=[good_connection, OSError("timeout"), good_connection],
+        ):
+            result = check_connection_stability(samples=3)
+        self.assertEqual(result["attempts"], 3)
+        self.assertEqual(result["successful_attempts"], 2)
+        self.assertEqual(result["failed_attempts"], 1)
+        self.assertEqual(result["failed_attempt_percent"], 33.3)
+        self.assertEqual(result["status"], "partial")
 
 
 if __name__ == "__main__":
