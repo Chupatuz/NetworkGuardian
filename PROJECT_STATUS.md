@@ -20,18 +20,27 @@
 
 ## Verification
 
-- Owner ran the initial version on Windows 10 / Python 3.14.7.
-- Initial test suite: 4 tests passed.
-- Initial live checks succeeded for gateway, external TCP, DNS, and TLS.
-- The latest HTTP and TCP stability additions have been committed but are awaiting local execution and verification.
+**Owner verification on Windows 10 / Python 3.14.7 — 2026-12-24**
+
+- Latest test suite: **6 tests passed**.
+- Live gateway ping: successful.
+- External TCP connection: successful.
+- TCP stability sample: 5/5 successful; 0% failed attempts; average connection setup time 8.38 ms.
+- DNS resolution for example.com: successful; two IPv4 addresses returned.
+- HTTPS/TLS: successful; TLSv1.3.
+- HTTP: successful; server returned 200 OK.
+- Human-readable report: successful.
+
+The current core has therefore passed its first complete local verification. JSON mode was verified in the earlier iteration; rerun it after future changes.
 
 ## Important measurement limits
 
 - The repeated stability sample measures TCP connection setup, not ICMP round-trip time and not packet loss.
+- Five attempts are only a short sample and do not establish long-term connection quality.
 - HTTP status codes such as 403 or 404 still mean that an HTTP server answered; they do not automatically mean the site is unavailable.
 - The gateway ping result can be affected by ICMP filtering.
 - No conclusion about censorship or blocking is made from one failed check.
 
 ## Next action
 
-Pull the latest development branch and run the test suite and live diagnostic command. Review the HTTP status and TCP stability output before adding route tracing and more detailed DNS analysis.
+Continue QUEST 001 with more robust DNS diagnostics and route analysis. Add tests for timeout and unavailable-network scenarios before treating the diagnostic core as complete.
