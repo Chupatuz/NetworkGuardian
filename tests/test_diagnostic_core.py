@@ -70,12 +70,24 @@ class DiagnosticCoreTests(unittest.TestCase):
         with patch(
             "src.network_guardian.diagnostic_core.subprocess.run",
             return_value=completed,
-        ):
+        ) as subprocess_run:
             result = check_route("example.test", max_hops=2)
+        command = subprocess_run.call_args.args[0]
+        self.assertNotIn("-q", command)
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["responding_hops"], 1)
         self.assertEqual(result["hops"][0]["address"], "192.168.1.1")
         self.assertEqual(result["hops"][1]["responses"], 0)
+
+    def test_route_command_failure_is_not_reported_as_filtered_hops(self):
+        completed = type("Completed", (), {"stdout": "", "returncode": 1})()
+        with patch(
+            "src.network_guardian.diagnostic_core.subprocess.run",
+            return_value=completed,
+        ):
+            result = check_route("example.test")
+        self.assertEqual(result["status"], "error")
+        self.assertEqual(result["hops"], [])
 
     def test_route_timeout_is_reported(self):
         import subprocess
