@@ -32,7 +32,7 @@
 - HTTP: successful; server returned 200 OK.
 - Human-readable report: successful.
 
-**Latest route-analysis update:** implemented on the development branch; the expanded 9-test suite and live route output have not yet been verified on the owner's PC.
+**Route-analysis correction:** removed the unsupported `-q` option from the Windows `tracert` command. Added explicit handling for a command failure with empty output. The corrected route check and expanded 10-test suite are awaiting owner verification.
 
 ## Important measurement limits
 
