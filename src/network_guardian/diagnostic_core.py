@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import http.client
 import json
+import re
 import socket
 import ssl
 import statistics
@@ -109,6 +110,12 @@ def check_external_connection() -> dict[str, Any]:
 
 def check_connection_stability(samples: int = STABILITY_SAMPLES) -> dict[str, Any]:
     """Measure repeated TCP connection attempts; this is not ICMP packet loss."""
+    if not isinstance(samples, int) or isinstance(samples, bool) or samples < 1:
+        return {
+            "status": "error",
+            "message": "Количество попыток должно быть целым числом не меньше 1.",
+        }
+
     durations: list[float] = []
     failures = 0
 
@@ -148,6 +155,75 @@ def check_connection_stability(samples: int = STABILITY_SAMPLES) -> dict[str, An
             }
         )
     return result
+
+
+def check_route(hostname: str, max_hops: int = 8) -> dict[str, Any]:
+    """Run a short Windows traceroute and preserve raw hop lines for inspection."""
+    if not isinstance(max_hops, int) or isinstance(max_hops, bool) or not 1 <= max_hops <= 30:
+        return {
+            "status": "error",
+            "message": "Количество узлов маршрута должно быть от 1 до 30.",
+        }
+
+    try:
+        completed = subprocess.run(
+            ["tracert", "-d", "-4", "-h", str(max_hops), "-q", "1", "-w", "700", hostname],
+            capture_output=True,
+            text=True,
+            encoding="mbcs",
+            errors="replace",
+            timeout=max(10.0, max_hops * 1.2 + 2.0),
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {
+            "status": "timeout",
+            "message": "Проверка маршрута превысила допустимое время.",
+        }
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {
+            "status": "error",
+            "message": f"Не удалось выполнить tracert: {exc}",
+        }
+
+    hops: list[dict[str, Any]] = []
+    for line in completed.stdout.splitlines():
+        match = re.match(r"^\s*(\d+)\s+(.*)$", line)
+        if not match:
+            continue
+        hop_number = int(match.group(1))
+        details = match.group(2).strip()
+        address_match = re.search(r"(?<!\d)(?:\d{1,3}\.){3}\d{1,3}(?!\d)", details)
+        response_count = len(re.findall(r"(?:<\s*)?\d+\s*ms", details, flags=re.IGNORECASE))
+        hops.append(
+            {
+                "hop": hop_number,
+                "responses": response_count,
+                "address": address_match.group(0) if address_match else None,
+                "raw": details,
+            }
+        )
+
+    responding_hops = sum(1 for hop in hops if hop["responses"] > 0 or hop["address"])
+    if responding_hops:
+        status = "ok"
+        message = "Получены ответы как минимум от одного узла маршрута."
+    else:
+        status = "no_reply"
+        message = (
+            "Не получено распознаваемых ответов от узлов маршрута. "
+            "Маршрутизаторы могут фильтровать traceroute; это не доказывает отсутствие связи."
+        )
+
+    return {
+        "status": status,
+        "message": message,
+        "destination": hostname,
+        "hops": hops,
+        "responding_hops": responding_hops,
+        "max_hops": max_hops,
+        "return_code": completed.returncode,
+    }
 
 
 def check_dns(hostname: str) -> dict[str, Any]:
@@ -226,6 +302,10 @@ def run_diagnostics(target: str = DEFAULT_TARGET) -> dict[str, Any]:
     http["duration_ms"] = elapsed
     checks["http"] = http
 
+    route, elapsed = _timed_check(lambda: check_route(target))
+    route["duration_ms"] = elapsed
+    checks["route"] = route
+
     return {
         "application": "Network Guardian",
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
@@ -265,6 +345,11 @@ def print_report(report: dict[str, Any], as_json: bool = False) -> None:
             print(f"    TLS: {result['tls_version']}")
         if "http_status" in result:
             print(f"    HTTP: {result['http_status']} {result['reason']}")
+        if name == "route" and "hops" in result:
+            print(f"    Узлов с ответами: {result['responding_hops']}/{len(result['hops'])}")
+            for hop in result["hops"]:
+                address = hop["address"] or "адрес не определён"
+                print(f"    {hop['hop']}: {address}; ответов: {hop['responses']}")
         if "duration_ms" in result:
             print(f"    Время проверки: {result['duration_ms']} мс")
         if "average_ms" in result:
