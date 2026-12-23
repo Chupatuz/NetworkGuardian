@@ -170,7 +170,7 @@ def check_route(hostname: str, max_hops: int = 8) -> dict[str, Any]:
             ["tracert", "-d", "-4", "-h", str(max_hops), "-w", "700", hostname],
             capture_output=True,
             text=True,
-            encoding="mbcs",
+            encoding="cp866",
             errors="replace",
             timeout=max(10.0, max_hops * 1.2 + 2.0),
             check=False,
@@ -208,7 +208,7 @@ def check_route(hostname: str, max_hops: int = 8) -> dict[str, Any]:
         hop_number = int(match.group(1))
         details = match.group(2).strip()
         address_match = re.search(r"(?<!\d)(?:\d{1,3}\.){3}\d{1,3}(?!\d)", details)
-        response_count = len(re.findall(r"(?:<\s*)?\d+\s*ms", details, flags=re.IGNORECASE))
+        response_count = len(re.findall(r"(?:<\s*)?\d+\s*(?:ms|мс)", details, flags=re.IGNORECASE))
         hops.append(
             {
                 "hop": hop_number,
