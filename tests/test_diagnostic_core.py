@@ -13,6 +13,8 @@ from src.network_guardian.diagnostic_core import (
     check_route,
     get_default_gateway,
     get_local_ip,
+    get_network_interfaces,
+    parse_network_snapshot,
 )
 
 
@@ -207,6 +209,76 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertEqual(result["failed_attempts"], 1)
         self.assertEqual(result["failed_attempt_percent"], 33.3)
         self.assertEqual(result["status"], "partial")
+
+
+    def test_network_snapshot_detects_active_virtual_vpn_route(self):
+        payload = {
+            "adapters": [{
+                "Name": "Tunnel adapter", "InterfaceDescription": "Wintun Userspace Tunnel",
+                "ifIndex": 42, "Status": "Up", "Virtual": True, "HardwareInterface": False,
+            }],
+            "configurations": [{
+                "InterfaceIndex": 42, "InterfaceAlias": "Tunnel adapter",
+                "IPv4Address": [{"IPAddress": "10.8.0.2"}],
+                "DNSServer": [{"ServerAddresses": ["10.8.0.1"]}],
+            }],
+            "default_routes": [{"InterfaceIndex": 42, "NextHop": "0.0.0.0", "RouteMetric": 5}],
+            "vpn_connections": [],
+        }
+        result = parse_network_snapshot(payload)
+        self.assertEqual(result["vpn"]["status"], "likely")
+        self.assertEqual(result["vpn"]["traffic_through_vpn"], "yes")
+        self.assertEqual(result["adapters"][0]["dns_servers"], ["10.8.0.1"])
+        self.assertTrue(result["adapters"][0]["is_default_route"])
+
+    def test_adapter_name_alone_does_not_confirm_vpn(self):
+        payload = {
+            "adapters": [{
+                "Name": "My VPN Ethernet", "InterfaceDescription": "Generic Network Adapter",
+                "ifIndex": 7, "Status": "Up", "Virtual": False, "HardwareInterface": True,
+            }],
+            "configurations": [],
+            "default_routes": [{"InterfaceIndex": 7, "NextHop": "192.0.2.1", "RouteMetric": 10}],
+            "vpn_connections": [],
+        }
+        result = parse_network_snapshot(payload)
+        self.assertEqual(result["vpn"]["status"], "not_detected")
+        self.assertEqual(result["vpn"]["traffic_through_vpn"], "unknown")
+
+    def test_windows_vpn_session_is_reported_without_claiming_route_usage(self):
+        payload = {
+            "adapters": [],
+            "configurations": [],
+            "default_routes": [{"InterfaceIndex": 3, "NextHop": "192.0.2.1", "RouteMetric": 20}],
+            "vpn_connections": [{
+                "Name": "Work VPN", "ServerAddress": "vpn.example.test",
+                "ConnectionStatus": "Connected", "TunnelType": "Ikev2",
+            }],
+        }
+        result = parse_network_snapshot(payload)
+        self.assertEqual(result["vpn"]["status"], "connected")
+        self.assertEqual(result["vpn"]["traffic_through_vpn"], "unknown")
+
+    def test_network_snapshot_handles_empty_adapter_list(self):
+        result = parse_network_snapshot({
+            "adapters": [], "configurations": [], "default_routes": [], "vpn_connections": [],
+        })
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["vpn"]["status"], "not_detected")
+        self.assertEqual(result["adapters"], [])
+
+    def test_network_snapshot_rejects_non_object(self):
+        with self.assertRaises(ValueError):
+            parse_network_snapshot([])
+
+    def test_network_interface_command_handles_invalid_json(self):
+        completed = type("Completed", (), {
+            "stdout": "not-json", "stderr": "", "returncode": 0,
+        })()
+        with patch("src.network_guardian.diagnostic_core.subprocess.run", return_value=completed):
+            result = get_network_interfaces()
+        self.assertEqual(result["status"], "error")
+        self.assertEqual(result["vpn"]["status"], "unknown")
 
 
 if __name__ == "__main__":
