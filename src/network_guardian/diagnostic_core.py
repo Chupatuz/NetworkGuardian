@@ -395,8 +395,14 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             item.get("HardwareInterface") is not None
             and str(item.get("HardwareInterface")).lower() not in {"true", "1"}
         )
-        markers = [m for m in ("wintun", "wireguard", "tap-windows", "openvpn", "tunnel", "tailscale", "zerotier", "sing-box", "clash")
-                   if m in description.lower()]
+        markers = [m for m in (
+            "wintun", "wireguard", "tap-windows", "openvpn", "tailscale",
+            "zerotier", "sing-box", "clash", "nordlynx", "protonvpn",
+            "mullvad", "windscribe", "surfshark", "expressvpn", "ivpn",
+            "private internet access", "outline",
+        ) if m in description.lower()]
+        if re.search(r"\\b(?:tun|tap)\\b", description, flags=re.IGNORECASE):
+            markers.append("TUN/TAP")
         likely = virtual and bool(markers)
         if likely and str(item.get("Status") or "").lower() == "up":
             vpn_indexes.add(idx)
