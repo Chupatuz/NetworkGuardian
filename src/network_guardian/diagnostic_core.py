@@ -401,7 +401,7 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             "mullvad", "windscribe", "surfshark", "expressvpn", "ivpn",
             "private internet access", "outline",
         ) if m in description.lower()]
-        if re.search(r"\\b(?:tun|tap)\\b", description, flags=re.IGNORECASE):
+        if re.search(r"\b(?:tun|tap)\b", description, flags=re.IGNORECASE):
             markers.append("TUN/TAP")
         likely = virtual and bool(markers)
         if likely and str(item.get("Status") or "").lower() == "up":
