@@ -345,6 +345,13 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
                 configs[int(item["InterfaceIndex"])] = item
             except (KeyError, TypeError, ValueError):
                 pass
+    interface_metrics = {}
+    for item in _items(payload.get("interface_metrics")):
+        if isinstance(item, dict):
+            try:
+                interface_metrics[int(item["InterfaceIndex"])] = int(item.get("InterfaceMetric", 0) or 0)
+            except (KeyError, TypeError, ValueError):
+                continue
     routes = {}
     for item in _items(payload.get("default_routes")):
         if isinstance(item, dict):
@@ -354,7 +361,7 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             except (KeyError, TypeError, ValueError):
                 continue
             if idx not in routes or metric < routes[idx]["metric"]:
-                interface_metric = int(item.get("InterfaceMetric", 0) or 0)
+                interface_metric = int(item.get("InterfaceMetric", interface_metrics.get(idx, 0)) or 0)
                 routes[idx] = {
                     "interface_index": idx,
                     "gateway": str(item.get("NextHop") or ""),
@@ -461,15 +468,16 @@ def get_network_interfaces() -> dict[str, Any]:
     """Collect Windows adapter metadata, addresses, DNS, routes, and VPN sessions."""
     command = r"""
 $ErrorActionPreference = 'Stop'
-$adapters = @(); $configurations = @(); $routes = @(); $vpnConnections = @()
+$adapters = @(); $configurations = @(); $routes = @(); $interfaceMetrics = @(); $vpnConnections = @()
 try {
   $adapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,Status,MacAddress,LinkSpeed,MediaType,PhysicalMediaType,Virtual,HardwareInterface)
   $configurations = @(Get-NetIPConfiguration -All | Select-Object InterfaceIndex,InterfaceAlias,IPv4Address,IPv6Address,IPv4DefaultGateway,IPv6DefaultGateway,DNSServer)
-  $routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Select-Object InterfaceIndex,NextHop,RouteMetric,InterfaceMetric)
+  $routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Select-Object InterfaceIndex,NextHop,RouteMetric)
+  $interfaceMetrics = @(Get-NetIPInterface -AddressFamily IPv4 | Select-Object InterfaceIndex,InterfaceMetric)
 } catch { $collectionError = $_.Exception.Message }
 try { $vpnConnections = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType) } catch {}
 try { $vpnConnections += @(Get-VpnConnection -AllUserConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType) } catch {}
-[PSCustomObject]@{ adapters=$adapters; configurations=$configurations; default_routes=$routes; vpn_connections=$vpnConnections; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
+[PSCustomObject]@{ adapters=$adapters; configurations=$configurations; default_routes=$routes; interface_metrics=$interfaceMetrics; vpn_connections=$vpnConnections; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
 """
     try:
         completed = subprocess.run(
