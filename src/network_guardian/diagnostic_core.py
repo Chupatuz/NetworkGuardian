@@ -309,6 +309,176 @@ def get_configured_dns_servers() -> dict[str, Any]:
     }
 
 
+
+def _items(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else ([] if value is None else [value])
+
+
+def _valid_addresses(value: Any, family: int) -> list[str]:
+    result = []
+    af = socket.AF_INET if family == 4 else socket.AF_INET6
+    for item in _items(value):
+        raw = item.get("IPAddress") if isinstance(item, dict) else item
+        if not raw:
+            continue
+        address = str(raw).split("%", 1)[0].strip()
+        try:
+            socket.inet_pton(af, address)
+        except (OSError, TypeError):
+            continue
+        if address not in result:
+            result.append(address)
+    return result
+
+
+def parse_network_snapshot(payload: Any) -> dict[str, Any]:
+    """Normalize Windows adapter, IP configuration, route, and VPN data."""
+    if not isinstance(payload, dict):
+        raise ValueError("Ожидался JSON-объект со снимком сети Windows.")
+    configs = {}
+    for item in _items(payload.get("configurations")):
+        if isinstance(item, dict):
+            try:
+                configs[int(item["InterfaceIndex"])] = item
+            except (KeyError, TypeError, ValueError):
+                pass
+    routes = {}
+    for item in _items(payload.get("default_routes")):
+        if isinstance(item, dict):
+            try:
+                idx = int(item["InterfaceIndex"])
+                metric = int(item.get("RouteMetric", 2**31 - 1))
+            except (KeyError, TypeError, ValueError):
+                continue
+            if idx not in routes or metric < routes[idx]["metric"]:
+                routes[idx] = {"interface_index": idx, "gateway": str(item.get("NextHop") or ""), "metric": metric}
+
+    adapters, vpn_indexes = [], set()
+    for item in _items(payload.get("adapters")):
+        if not isinstance(item, dict):
+            continue
+        try:
+            idx = int(item.get("ifIndex", item.get("InterfaceIndex")))
+        except (TypeError, ValueError):
+            continue
+        config = configs.get(idx, {})
+        name = str(item.get("Name") or config.get("InterfaceAlias") or f"Интерфейс {idx}")
+        description = str(item.get("InterfaceDescription") or "")
+        virtual = str(item.get("Virtual", "")).lower() in {"true", "1"} or (
+            item.get("HardwareInterface") is not None
+            and str(item.get("HardwareInterface")).lower() not in {"true", "1"}
+        )
+        markers = [m for m in ("wintun", "wireguard", "tap-windows", "openvpn", "tunnel", "tailscale", "zerotier", "sing-box", "clash")
+                   if m in description.lower()]
+        likely = virtual and bool(markers)
+        if likely:
+            vpn_indexes.add(idx)
+        route = routes.get(idx)
+        gateways = []
+        for field in ("IPv4DefaultGateway", "IPv6DefaultGateway"):
+            for gateway in _items(config.get(field)):
+                if isinstance(gateway, dict) and gateway.get("NextHop"):
+                    gateways.append(str(gateway["NextHop"]))
+        dns = _valid_addresses(config.get("DNSServer"), 4) + _valid_addresses(config.get("DNSServerIPv6"), 6)
+        adapters.append({
+            "name": name, "description": description, "interface_index": idx,
+            "status": str(item.get("Status") or "Unknown"),
+            "mac_address": item.get("MacAddress"), "link_speed": item.get("LinkSpeed"),
+            "media_type": item.get("MediaType"), "physical_media_type": item.get("PhysicalMediaType"),
+            "is_virtual": virtual,
+            "ipv4_addresses": _valid_addresses(config.get("IPv4Address"), 4),
+            "ipv6_addresses": _valid_addresses(config.get("IPv6Address"), 6),
+            "gateways": gateways, "dns_servers": dns,
+            "is_default_route": route is not None,
+            "route_metric": route["metric"] if route else None,
+            "route_gateway": route["gateway"] if route else None,
+            "vpn_likely": likely,
+            "vpn_indicators": (["виртуальный адаптер"] if virtual else []) + [f"описание драйвера: {m}" for m in markers],
+        })
+
+    active_vpn = []
+    for item in _items(payload.get("vpn_connections")):
+        if isinstance(item, dict) and str(item.get("ConnectionStatus", "")).lower() == "connected":
+            active_vpn.append({
+                "name": str(item.get("Name") or "VPN"),
+                "server": item.get("ServerAddress"),
+                "tunnel_type": item.get("TunnelType"),
+                "connection_status": "Connected",
+            })
+    if active_vpn:
+        vpn_status, confidence = "connected", "high"
+        vpn_message = "Windows сообщает об активном VPN-подключении."
+    elif any(a["vpn_likely"] and a["status"].lower() == "up" for a in adapters):
+        vpn_status, confidence = "likely", "medium"
+        vpn_message = "Обнаружен активный виртуальный адаптер с признаками VPN-туннеля."
+    elif isinstance(payload.get("adapters"), list):
+        vpn_status, confidence = "not_detected", "limited"
+        vpn_message = "Активное VPN-подключение по доступным системным признакам не обнаружено."
+    else:
+        vpn_status, confidence = "unknown", "none"
+        vpn_message = "Недостаточно данных для определения состояния VPN."
+
+    default_routes = sorted(routes.values(), key=lambda r: r["metric"])
+    if any(r["interface_index"] in vpn_indexes for r in default_routes):
+        traffic = "yes"
+    elif default_routes and (vpn_indexes or active_vpn):
+        traffic = "no"
+    else:
+        traffic = "unknown"
+    traffic_message = {
+        "yes": "Маршрут по умолчанию использует обнаруженный VPN-интерфейс.",
+        "no": "Маршрут по умолчанию не сопоставлен с обнаруженным VPN-интерфейсом.",
+        "unknown": "Не удалось определить, использует ли маршрут по умолчанию VPN.",
+    }[traffic]
+    return {
+        "status": "ok", "adapters": adapters, "default_routes": default_routes,
+        "vpn": {"status": vpn_status, "message": vpn_message, "confidence": confidence,
+                "active_connections": active_vpn, "traffic_through_vpn": traffic,
+                "traffic_message": traffic_message},
+        "message": "Сведения о сетевых интерфейсах Windows получены.",
+    }
+
+
+def get_network_interfaces() -> dict[str, Any]:
+    """Collect Windows adapter metadata, addresses, DNS, routes, and VPN sessions."""
+    command = r"""
+$ErrorActionPreference = 'Stop'
+$adapters = @(); $configurations = @(); $routes = @(); $vpnConnections = @()
+try {
+  $adapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,Status,MacAddress,LinkSpeed,MediaType,PhysicalMediaType,Virtual,HardwareInterface)
+  $configurations = @(Get-NetIPConfiguration -All | Select-Object InterfaceIndex,InterfaceAlias,IPv4Address,IPv6Address,IPv4DefaultGateway,IPv6DefaultGateway,DNSServer)
+  $routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Select-Object InterfaceIndex,NextHop,RouteMetric)
+} catch { $collectionError = $_.Exception.Message }
+try { $vpnConnections = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType) } catch {}
+try { $vpnConnections += @(Get-VpnConnection -AllUserConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType) } catch {}
+[PSCustomObject]@{ adapters=$adapters; configurations=$configurations; default_routes=$routes; vpn_connections=$vpnConnections; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
+"""
+    try:
+        completed = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=8.0, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {"status": "timeout", "adapters": [], "vpn": {"status": "unknown", "traffic_through_vpn": "unknown"},
+                "message": "Получение сведений о сетевых интерфейсах превысило время ожидания."}
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"status": "error", "adapters": [], "vpn": {"status": "unknown", "traffic_through_vpn": "unknown"},
+                "message": f"Не удалось запросить сетевые интерфейсы Windows: {exc}"}
+    if completed.returncode != 0:
+        return {"status": "error", "adapters": [], "vpn": {"status": "unknown", "traffic_through_vpn": "unknown"},
+                "message": completed.stderr.strip() or "Windows не смогла вернуть сведения о сетевых интерфейсах."}
+    try:
+        payload = json.loads(completed.stdout or "{}")
+        result = parse_network_snapshot(payload)
+        if payload.get("collection_error"):
+            result["collection_warning"] = str(payload["collection_error"])
+        return result
+    except (json.JSONDecodeError, ValueError, TypeError) as exc:
+        return {"status": "error", "adapters": [], "vpn": {"status": "unknown", "traffic_through_vpn": "unknown"},
+                "message": f"Не удалось разобрать сведения о сетевых интерфейсах: {exc}"}
+
+
 def _skip_dns_name(packet: bytes, offset: int) -> int:
     """Advance over a DNS name, including a compressed-name pointer."""
     while offset < len(packet):
@@ -505,6 +675,8 @@ def run_diagnostics(target: str = DEFAULT_TARGET) -> dict[str, Any]:
 
     checks: dict[str, Any] = {}
     checks["gateway"] = check_gateway(gateway)
+    interfaces, interfaces_elapsed = _timed_check(get_network_interfaces)
+    interfaces["duration_ms"] = interfaces_elapsed
 
     external, elapsed = _timed_check(check_external_connection)
     external["duration_ms"] = elapsed
@@ -546,6 +718,7 @@ def run_diagnostics(target: str = DEFAULT_TARGET) -> dict[str, Any]:
             "default_gateway": gateway,
             "status": "detected" if local_ip or gateway else "unknown",
         },
+        "network_interfaces": interfaces,
         "checks": checks,
         "note": (
             "Отсутствие ответа на отдельную проверку не всегда означает блокировку "
