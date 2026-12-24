@@ -2,78 +2,72 @@
 
 **Project:** Network Guardian  
 **Date:** 2026-12-24  
-**Current stage:** QUEST 002 complete; next is Stage 2 — Windows Interface  
+**Current stage:** Stage 2 — Windows Interface (initial GUI implementation committed; owner verification pending)  
 **Active development branch:** `dev/quest-001-diagnostic-core`
 
 ## Implemented
 
-- Windows IPv4 default gateway detection.
-- Local IPv4 address detection.
-- Gateway ICMP ping check with a warning that no reply is not proof of failure.
-- External TCP connectivity check to `1.1.1.1:443`.
-- Five repeated TCP connection attempts for a basic stability sample.
-- DNS resolution through the Windows system resolver.
+### Diagnostic core
+- Windows IPv4 default gateway and local IPv4 detection.
+- Gateway ICMP check with safe interpretation.
+- External TCP connectivity check and repeated TCP setup-time sample.
+- System DNS resolution and common error classification.
 - Windows per-interface IPv4 DNS server discovery using PowerShell.
-- Independent DNS A-record query to Cloudflare `1.1.1.1` over UDP using the standard library.
-- DNS response parsing and classification for success, NXDOMAIN, timeout, connection errors, and malformed responses.
-- Comparison of system and independent DNS answers with CDN/geographic caveats.
-- HTTPS/TLS handshake check.
-- HTTPS GET request and HTTP response status check.
-- Basic Windows route tracing through `tracert`, with a bounded hop count and timeout.
+- Independent DNS A-record query to Cloudflare `1.1.1.1` over UDP/53.
+- DNS response parsing and system/independent answer comparison.
+- HTTPS/TLS handshake, HTTP response status, and bounded Windows route tracing.
 - Human-readable and JSON reports.
-- Unit tests for core checks, route parsing (including Russian Windows millisecond output), route timeout/command failure, and stability validation.
 
-## Latest owner verification
+### Windows interface — initial implementation
+- PySide6 dependency declared in `requirements.txt`.
+- Separate desktop launcher: `python gui.py`.
+- Main window with domain input and Run Diagnostics action.
+- Diagnostic work runs in a QThread, outside the UI thread.
+- Overview cards for internet, DNS, website, and gateway results.
+- Expert tab displays the complete JSON report.
+- DNS interface names and configured servers are visible in the overview and expert report.
+- Existing `python main.py` and `python main.py --json` entry points are unchanged.
+
+## Latest owner verification of diagnostic core
 
 **Environment:** Windows 10 / Python 3.14.7  
 **Date:** 2026-12-24
 
-- Unit tests: **20/20 passed** (latest owner run, including DNS diagnostics).
-- Local IPv4: `192.168.0.10`.
-- Default gateway: `192.168.0.1`; gateway ICMP check succeeded.
-- External TCP to `1.1.1.1:443`: succeeded (4.31 ms in the reported run).
-- TCP stability sample: **5/5 successful**, 0% failed attempts (average 3.17 ms in the reported run).
-- DNS resolution for `example.com`: succeeded; two IPv4 addresses returned.
-- HTTPS/TLS: succeeded; TLSv1.3.
-- HTTP: succeeded; HTTP 200 OK.
-- Route analysis: succeeded in parsing one hop, `172.66.147.243`, with **3 responses**.
-- Human-readable report: verified in this run.
+- Unit tests: **20/20 passed** in the owner's latest run.
+- External TCP: succeeded.
+- TCP stability sample: 5/5 successful.
+- System DNS and independent Cloudflare UDP/53 DNS query both succeeded and returned the same two IPv4 addresses for `example.com`.
+- DNS comparison: `same`.
+- HTTPS/TLS: TLSv1.3.
+- HTTP: 200 OK.
+- Gateway ping did not receive a reply in that run; this alone is not evidence of gateway failure.
+- The owner reported configured DNS on both a VPN/tunnel interface and an Ethernet interface. The report alone does not establish which interface Windows selected for the system DNS lookup.
 
-The owner re-ran `python main.py --json` after the route parser update and DNS implementation. JSON output was valid.
+No local IP addresses or private network identifiers are recorded here.
 
 ## Measurement limits and interpretation
 
-- The repeated stability sample measures TCP connection setup time, not ICMP round-trip time and not packet loss.
-- Five attempts are only a short sample and do not establish long-term connection quality.
-- The latest route result contains one parsed hop. This confirms parsing of the observed `tracert` output, not a complete end-to-end map of every intermediate router.
-- Traceroute replies may be filtered by routers or firewalls. Missing hop responses do not prove that the route or destination is broken.
-- The route parser preserves raw hop text and extracts IPv4 addresses and response counts. A hop is counted as responding only when response times are parsed.
-- HTTP status codes such as 403 or 404 still mean that an HTTP server answered; they do not automatically mean the site is unavailable.
-- Gateway ping can be affected by ICMP filtering.
+- TCP setup timings are not ICMP round-trip time or packet-loss measurements.
+- Five attempts are only a short sample.
+- A partial traceroute result is not a complete end-to-end route map.
+- Missing traceroute replies do not prove a network fault.
+- Different DNS answers can be normal because of CDNs and geographic routing.
+- Interface names and DNS settings are not sufficient by themselves to prove VPN state or route selection.
 - No conclusion about censorship or blocking is made from one failed check.
-- Different DNS resolvers may return different IP addresses because of CDNs and geographic distribution; a difference alone is not proof of a fault.
 
-## Latest DNS verification — owner run, 2026-12-24
+## Verification status
 
-- Unit tests: **20/20 passed**.
-- Windows DNS configuration discovery succeeded. The report listed DNS settings for interfaces `happ-xray` and `Ethernet 6`.
-- System resolver for `example.com`: succeeded and returned two IPv4 addresses.
-- Independent Cloudflare resolver `1.1.1.1` over UDP/53: succeeded and returned the same two IPv4 addresses.
-- DNS comparison: `same`; no discrepancy observed in this test.
-- DNS configuration discovery took approximately 1431 ms; independent UDP query took approximately 0.9 ms in this run.
-- Other live checks: external TCP succeeded; stability sample 5/5; HTTPS TLSv1.3; HTTP 200; route parser found one responding hop with three responses.
-- Gateway ping did not receive a reply. This alone is not evidence of gateway failure.
-
-The owner-provided output confirms QUEST 002's current IPv4 DNS path on this Windows environment. It does not establish that every interface's DNS server was used for the system lookup, nor does it test IPv6, UDP/53 blocking, or offline behavior.
-## Not implemented yet
-
-- Windows graphical interface and ordinary-user / expert modes.
-- Persistent history and continuous monitoring.
-- Access restriction analysis and smart explanations.
-- Notifications, installer, premium features, accounts, or cloud services.
+The owner verified the diagnostic core and DNS changes on Windows. The new PySide6 GUI has been committed, but it has **not yet been run on the owner's machine**. Do not describe the GUI as locally tested until the owner provides its launch/test output.
 
 ## Next action
 
-Begin Stage 2 — Windows Interface. First select a GUI toolkit, then add a desktop UI that calls the existing diagnostic core without rewriting it. Preserve `python main.py` and `python main.py --json` compatibility. The interface should show a simple overall result by default and retain detailed diagnostic values for an expert view.
+Install the dependency and run:
 
-Deferred testing-stage work: DNS SERVFAIL/REFUSED and malformed-packet tests, IPv6/AAAA support, and offline/direct-UDP-blocked scenarios.
+```powershell
+python -m pip install -r requirements.txt
+python gui.py
+```
+
+Then verify GUI execution, responsiveness during diagnostics, overview results, and expert DNS/interface details. Re-run the existing unit suite.
+
+Deferred Testing-stage work: DNS SERVFAIL/refused and malformed-packet tests, IPv6/AAAA support, offline behavior, and direct UDP/53 blocked scenarios.
