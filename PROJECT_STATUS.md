@@ -2,7 +2,7 @@
 
 **Project:** Network Guardian  
 **Date:** 2026-12-24  
-**Current stage:** QUEST 002 — DNS Diagnostics (implemented and verified)  
+**Current stage:** QUEST 002 complete; next is Stage 2 — Windows Interface  
 **Active development branch:** `dev/quest-001-diagnostic-core`
 
 ## Implemented
@@ -74,4 +74,6 @@ The owner-provided output confirms QUEST 002's current IPv4 DNS path on this Win
 
 ## Next action
 
-QUEST 002's IPv4 DNS implementation and owner verification are complete. Before release review, add coverage for DNS SERVFAIL/REFUSED and malformed packets, test offline/direct-UDP-blocked conditions, and consider IPv6/AAAA support. Continue development on the existing branch; do not merge to `main` until review.
+Begin Stage 2 — Windows Interface. First select a GUI toolkit, then add a desktop UI that calls the existing diagnostic core without rewriting it. Preserve `python main.py` and `python main.py --json` compatibility. The interface should show a simple overall result by default and retain detailed diagnostic values for an expert view.
+
+Deferred testing-stage work: DNS SERVFAIL/REFUSED and malformed-packet tests, IPv6/AAAA support, and offline/direct-UDP-blocked scenarios.
