@@ -414,7 +414,7 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     elif any(a["vpn_likely"] and a["status"].lower() == "up" for a in adapters):
         vpn_status, confidence = "likely", "medium"
         vpn_message = "Обнаружен активный виртуальный адаптер с признаками VPN-туннеля."
-    elif isinstance(payload.get("adapters"), list):
+    elif isinstance(payload.get("adapters"), list) and not payload.get("collection_error"):
         vpn_status, confidence = "not_detected", "limited"
         vpn_message = "Активное VPN-подключение по доступным системным признакам не обнаружено."
     else:
@@ -433,8 +433,14 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
         "no": "Маршрут по умолчанию не сопоставлен с обнаруженным VPN-интерфейсом.",
         "unknown": "Не удалось определить, использует ли маршрут по умолчанию VPN.",
     }[traffic]
+    collection_error = payload.get("collection_error")
+    if collection_error and not adapters:
+        vpn_status, confidence = "unknown", "none"
+        vpn_message = "Не удалось получить список адаптеров Windows; состояние VPN неизвестно."
     return {
-        "status": "ok", "adapters": adapters, "default_routes": default_routes,
+        "status": "partial" if collection_error else "ok",
+        "adapters": adapters, "default_routes": default_routes,
+        "collection_warning": str(collection_error) if collection_error else None,
         "vpn": {"status": vpn_status, "message": vpn_message, "confidence": confidence,
                 "active_connections": active_vpn, "traffic_through_vpn": traffic,
                 "traffic_message": traffic_message},
