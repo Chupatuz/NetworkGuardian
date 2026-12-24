@@ -294,6 +294,14 @@ class MainWindow(QMainWindow):
             f"Маршрут по умолчанию через VPN: {vpn.get('traffic_through_vpn', 'unknown')}",
             vpn.get("traffic_message", ""),
             "",
+            "ВЫБРАННЫЙ IPv4 МАРШРУТ",
+            (
+                f"Интерфейс №{interfaces['primary_default_route'].get('interface_index')}; "
+                f"шлюз: {interfaces['primary_default_route'].get('gateway') or 'не указан'}; "
+                f"метрика: {interfaces['primary_default_route'].get('effective_metric')}"
+                if interfaces.get("primary_default_route") else "Маршрут по умолчанию не найден."
+            ),
+            "",
             "СЕТЕВЫЕ ИНТЕРФЕЙСЫ",
         ]
         if interfaces.get("status") not in {"ok", "partial"}:
@@ -310,7 +318,8 @@ class MainWindow(QMainWindow):
                     f"IPv6: {', '.join(adapter.get('ipv6_addresses', [])) or 'нет'}",
                     f"Шлюзы: {', '.join(adapter.get('gateways', [])) or 'нет'}",
                     f"DNS: {', '.join(adapter.get('dns_servers', [])) or 'нет'}",
-                    f"Маршрут по умолчанию: {'да' if adapter.get('is_default_route') else 'нет'}",
+                    f"Есть маршрут по умолчанию: {'да' if adapter.get('is_default_route') else 'нет'}",
+                    f"Выбранный маршрут: {'да' if adapter.get('is_primary_default_route') else 'нет'}",
                 ])
                 if adapter.get("vpn_indicators"):
                     interface_lines.append("Признаки VPN: " + "; ".join(adapter["vpn_indicators"]))
