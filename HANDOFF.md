@@ -55,7 +55,7 @@ The owner also reported configured DNS on a VPN/tunnel interface and an Ethernet
 - VPN classification uses active Windows VPN profiles or known tunnel/VPN driver-description indicators. A name match alone is not enough.
 - After the first owner report, IP/DNS collection was changed to query Get-NetIPAddress and Get-DnsClientServerAddress independently and join by interface index. PowerShell output is explicitly UTF-8.
 - Added known driver-description indicators for additional VPN clients. Active adapter with a recognized driver is reported as likely VPN, not confirmed.
-- If multiple default routes cannot be ranked because interface metrics are missing, the GUI no longer claims one is selected. An IPv4 next hop of 0.0.0.0 is described as on-link.
+- If multiple default routes cannot be ranked because effective metrics are missing, the GUI no longer claims one is selected. The collector reads `EffectiveMetric` from `Get-NetRoute` directly; this remains usable when `Get-NetIPInterface.InterfaceMetric` is null. A valid effective metric of 0 is preserved. An IPv4 next hop of 0.0.0.0 is described as on-link.
 - The owner reported that the initial GUI window opened successfully. Full diagnostics in the GUI and the new tab still need verification.
 - The diagnostic core public interface and CLI/JSON entry point were not changed.
 
@@ -86,7 +86,7 @@ Do not claim local GUI verification until the owner provides the output.
 - Missing traceroute replies do not prove a network fault.
 - Different DNS answers can be normal because of CDN/geographic routing.
 - VPN discovery is heuristic for third-party tunnel clients. «VPN не обнаружен» is not proof that no VPN or proxy is active.
-- Route-use reporting currently evaluates the selected IPv4 default route, not every destination and not IPv6.
+- Route-use reporting currently evaluates the IPv4 default route with the lowest comparable effective metric, not every destination and not IPv6. It is a route-table inference, not packet-level observation of each connection.
 - Interface names and DNS settings alone do not prove VPN state or actual route selection.
 - Do not claim censorship, filtering, or a specific cause from one failed test.
 
@@ -94,7 +94,7 @@ Do not claim local GUI verification until the owner provides the output.
 
 Implemented in the active development branch. `src/network_guardian/diagnostic_core.py` collects Windows adapter metadata, IP/DNS/gateway configuration, IPv4 default routes and interface metrics, and active Windows VPN profiles. `parse_network_snapshot` normalizes the results, estimates VPN state using multiple signals, and distinguishes an active VPN connection from use of the selected default route. The GUI has a «Сеть и VPN» tab. Unit tests cover virtual VPN adapter detection, name-only false positives, Windows VPN profiles, empty/invalid data, and effective route selection.
 
-**Owner verification pending:** pull the branch, run the expanded test suite, run a complete GUI diagnostic, and confirm that IP/DNS fields populate, Cyrillic names render correctly, the active tunnel is marked as likely VPN, and route selection is not arbitrary when metrics are incomplete.
+**Owner verification pending:** pull the branch, run the expanded test suite, run a complete GUI diagnostic, and confirm that IP/DNS fields populate, Cyrillic names render correctly, the active tunnel is marked as likely VPN, and the selected route matches Windows `EffectiveMetric` values (including zero when interface metric is null).
 
 Deferred Testing-stage items: DNS SERVFAIL/REFUSED and malformed-packet tests, IPv6/AAAA support, offline behavior, and networks blocking direct UDP/53.
 
