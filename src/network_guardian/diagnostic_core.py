@@ -314,6 +314,16 @@ def _items(value: Any) -> list[Any]:
     return value if isinstance(value, list) else ([] if value is None else [value])
 
 
+def _optional_int(value: Any) -> int | None:
+    """Convert a present numeric value without treating null/empty as zero."""
+    if value is None or value == "":
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def _valid_addresses(value: Any, family: int) -> list[str]:
     result = []
     af = socket.AF_INET if family == 4 else socket.AF_INET6
@@ -394,19 +404,41 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
         if isinstance(item, dict):
             try:
                 idx = int(item["InterfaceIndex"])
-                metric = int(item.get("RouteMetric", 2**31 - 1))
             except (KeyError, TypeError, ValueError):
                 continue
-            if idx not in routes or metric < routes[idx]["metric"]:
-                raw_interface_metric = item.get("InterfaceMetric", interface_metrics.get(idx))
-                interface_metric = int(raw_interface_metric) if raw_interface_metric is not None else None
-                routes[idx] = {
-                    "interface_index": idx,
-                    "gateway": str(item.get("NextHop") or ""),
-                    "metric": metric,
-                    "interface_metric": interface_metric,
-                    "effective_metric": metric + interface_metric if interface_metric is not None else None,
-                }
+            metric = _optional_int(item.get("RouteMetric"))
+            if metric is None:
+                metric = 2**31 - 1
+
+            raw_interface_metric = item.get("InterfaceMetric")
+            if raw_interface_metric is None:
+                raw_interface_metric = interface_metrics.get(idx)
+            interface_metric = _optional_int(raw_interface_metric)
+
+            # Get-NetRoute may expose EffectiveMetric even when the separate
+            # Get-NetIPInterface query reports InterfaceMetric as null.
+            effective_metric = _optional_int(item.get("EffectiveMetric"))
+            if effective_metric is None and interface_metric is not None:
+                effective_metric = metric + interface_metric
+
+            candidate = {
+                "interface_index": idx,
+                "gateway": str(item.get("NextHop") or ""),
+                "metric": metric,
+                "interface_metric": interface_metric,
+                "effective_metric": effective_metric,
+            }
+            previous = routes.get(idx)
+            candidate_key = (
+                candidate["effective_metric"] is None,
+                candidate["effective_metric"] if candidate["effective_metric"] is not None else candidate["metric"],
+            )
+            previous_key = (
+                previous["effective_metric"] is None,
+                previous["effective_metric"] if previous["effective_metric"] is not None else previous["metric"],
+            ) if previous else None
+            if previous is None or candidate_key < previous_key:
+                routes[idx] = candidate
 
     adapters, vpn_indexes = [], set()
     for item in _items(payload.get("adapters")):
@@ -464,6 +496,8 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             "gateways": gateways, "dns_servers": dns,
             "is_default_route": route is not None,
             "route_metric": route["metric"] if route else None,
+            "route_interface_metric": route["interface_metric"] if route else None,
+            "route_effective_metric": route["effective_metric"] if route else None,
             "route_gateway": route["gateway"] if route else None,
             "vpn_likely": likely,
             "vpn_indicators": (["виртуальный адаптер"] if virtual else []) + [f"описание драйвера: {m}" for m in markers],
@@ -511,8 +545,8 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     else:
         traffic = "unknown"
     traffic_message = {
-        "yes": "Маршрут по умолчанию использует обнаруженный VPN-интерфейс.",
-        "no": "Маршрут по умолчанию не сопоставлен с обнаруженным VPN-интерфейсом.",
+        "yes": "Маршрут по умолчанию с наименьшей эффективной метрикой выбран через обнаруженный VPN-интерфейс.",
+        "no": "Маршрут по умолчанию с наименьшей эффективной метрикой выбран не через обнаруженный VPN-интерфейс.",
         "unknown": "Не удалось определить, использует ли маршрут по умолчанию VPN.",
     }[traffic]
     collection_error = payload.get("collection_error")
@@ -539,7 +573,7 @@ $adapters = @(); $configurations = @(); $routes = @(); $interfaceMetrics = @(); 
 $errors = @()
 try { $adapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,Status,MacAddress,LinkSpeed,MediaType,PhysicalMediaType,Virtual,HardwareInterface) } catch { $errors += $_.Exception.Message }
 try { $configurations = @(Get-NetIPConfiguration -All | Select-Object InterfaceIndex,InterfaceAlias,IPv4Address,IPv6Address,IPv4DefaultGateway,IPv6DefaultGateway,DNSServer) } catch { $errors += $_.Exception.Message }
-try { $routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Select-Object InterfaceIndex,NextHop,RouteMetric) } catch { $errors += $_.Exception.Message }
+try { $routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Select-Object InterfaceIndex,NextHop,RouteMetric,InterfaceMetric,EffectiveMetric) } catch { $errors += $_.Exception.Message }
 try { $interfaceMetrics = @(Get-NetIPInterface -AddressFamily IPv4 | Select-Object InterfaceIndex,InterfaceMetric) } catch { $errors += $_.Exception.Message }
 try { $ipAddresses = @(Get-NetIPAddress -ErrorAction Stop | Where-Object { $_.AddressState -eq 'Preferred' -and $_.IPAddress -notlike '169.254*' } | Select-Object InterfaceIndex,IPAddress,AddressFamily) } catch { $errors += $_.Exception.Message }
 try { $dnsServers = @(Get-DnsClientServerAddress -ErrorAction Stop | Where-Object { $_.ServerAddresses.Count -gt 0 } | Select-Object InterfaceIndex,AddressFamily,ServerAddresses) } catch { $errors += $_.Exception.Message }
