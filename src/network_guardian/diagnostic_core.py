@@ -318,6 +318,9 @@ def _valid_addresses(value: Any, family: int) -> list[str]:
     result = []
     af = socket.AF_INET if family == 4 else socket.AF_INET6
     for item in _items(value):
+        if isinstance(item, dict) and "ServerAddresses" in item:
+            result.extend(_valid_addresses(item.get("ServerAddresses"), family))
+            continue
         raw = item.get("IPAddress") if isinstance(item, dict) else item
         if not raw:
             continue
@@ -421,7 +424,7 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     default_routes = sorted(routes.values(), key=lambda r: r["metric"])
     if any(r["interface_index"] in vpn_indexes for r in default_routes):
         traffic = "yes"
-    elif default_routes and (vpn_indexes or active_vpn):
+    elif default_routes and vpn_indexes:
         traffic = "no"
     else:
         traffic = "unknown"
