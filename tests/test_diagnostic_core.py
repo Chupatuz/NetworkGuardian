@@ -1,9 +1,14 @@
 import unittest
+import socket
+import struct
 from unittest.mock import MagicMock, patch
 
 from src.network_guardian.diagnostic_core import (
     check_connection_stability,
     check_dns,
+    check_dns_over_udp,
+    compare_dns_results,
+    get_configured_dns_servers,
     check_http,
     check_route,
     get_default_gateway,
@@ -40,6 +45,61 @@ class DiagnosticCoreTests(unittest.TestCase):
             return_value=fake_result,
         ):
             self.assertEqual(check_dns("example.test")["addresses"], ["203.0.113.10"])
+
+    def test_system_dns_classifies_nxdomain(self):
+        with patch("src.network_guardian.diagnostic_core.socket.getaddrinfo", side_effect=socket.gaierror(socket.EAI_NONAME, "not found")):
+            result = check_dns("missing.example")
+        self.assertEqual(result["status"], "nxdomain")
+
+    def test_system_dns_classifies_temporary_failure(self):
+        with patch("src.network_guardian.diagnostic_core.socket.getaddrinfo", side_effect=socket.gaierror(socket.EAI_AGAIN, "temporary failure")):
+            result = check_dns("example.test")
+        self.assertEqual(result["status"], "timeout")
+
+    def test_configured_dns_servers_are_parsed(self):
+        completed = type("Completed", (), {"stdout": '[{"InterfaceAlias":"Ethernet","ServerAddresses":["192.0.2.53","1.1.1.1"]}]', "stderr": "", "returncode": 0})()
+        with patch("src.network_guardian.diagnostic_core.subprocess.run", return_value=completed):
+            result = get_configured_dns_servers()
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["servers"][0]["addresses"], ["192.0.2.53", "1.1.1.1"])
+
+    def test_configured_dns_servers_handle_invalid_json(self):
+        completed = type("Completed", (), {"stdout": "not-json", "stderr": "", "returncode": 0})()
+        with patch("src.network_guardian.diagnostic_core.subprocess.run", return_value=completed):
+            self.assertEqual(get_configured_dns_servers()["status"], "error")
+
+    def test_independent_dns_parses_a_record(self):
+        transaction_id = 1234
+        question = bytes([7]) + b"example" + bytes([4]) + b"test\\x00" + struct.pack("!HH", 1, 1)
+        answer = b"\\xc0\\x0c" + struct.pack("!HHIH", 1, 1, 60, 4) + bytes([192, 0, 2, 10])
+        packet = struct.pack("!HHHHHH", transaction_id, 0x8180, 1, 1, 0, 0) + question + answer
+        with patch("src.network_guardian.diagnostic_core.secrets.randbelow", return_value=transaction_id), patch("src.network_guardian.diagnostic_core.socket.socket") as socket_class:
+            sock = socket_class.return_value.__enter__.return_value
+            sock.recvfrom.return_value = (packet, ("1.1.1.1", 53))
+            result = check_dns_over_udp("example.test")
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["addresses"], ["192.0.2.10"])
+
+    def test_independent_dns_classifies_nxdomain(self):
+        transaction_id = 4321
+        packet = struct.pack("!HHHHHH", transaction_id, 0x8183, 0, 0, 0, 0)
+        with patch("src.network_guardian.diagnostic_core.secrets.randbelow", return_value=transaction_id), patch("src.network_guardian.diagnostic_core.socket.socket") as socket_class:
+            sock = socket_class.return_value.__enter__.return_value
+            sock.recvfrom.return_value = (packet, ("1.1.1.1", 53))
+            result = check_dns_over_udp("missing.example")
+        self.assertEqual(result["status"], "nxdomain")
+
+    def test_independent_dns_classifies_timeout(self):
+        with patch("src.network_guardian.diagnostic_core.socket.socket") as socket_class:
+            sock = socket_class.return_value.__enter__.return_value
+            sock.recvfrom.side_effect = socket.timeout()
+            result = check_dns_over_udp("example.test")
+        self.assertEqual(result["status"], "timeout")
+
+    def test_dns_answer_difference_is_not_called_a_fault(self):
+        result = compare_dns_results({"status": "ok", "addresses": ["203.0.113.1"]}, {"status": "ok", "addresses": ["203.0.113.2"]})
+        self.assertEqual(result["status"], "different")
+        self.assertIn("CDN", result["message"])
 
     def test_http_reports_server_status_code(self):
         response = MagicMock(status=200, reason="OK")
