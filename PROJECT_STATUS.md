@@ -27,7 +27,10 @@
 - Expert tab displays the complete JSON report.
 - DNS interface names and configured servers are visible in the overview and expert report.
 - Dedicated «Сеть и VPN» tab lists Windows adapters, status, virtual/hardware hints, IP addresses, DNS, gateways, and default-route information.
-- VPN status uses active Windows VPN profiles and multiple adapter metadata signals; interface names alone are not treated as proof.
+- VPN status uses active Windows VPN profiles and multiple adapter metadata signals, including known tunnel-driver descriptions; interface names alone are not treated as proof.
+- IP addresses and DNS are collected independently by interface index using Get-NetIPAddress and Get-DnsClientServerAddress, avoiding dependence on nested Get-NetIPConfiguration serialization.
+- PowerShell redirected output explicitly uses UTF-8 so non-ASCII interface names are preserved.
+- Default-route selection is withheld when multiple candidate routes cannot be compared because interface metrics are missing; on-link next hops are identified as such.
 - Selected IPv4 default route is estimated using route metric plus interface metric. VPN connection state and route usage are reported separately.
 - Existing `python main.py` and `python main.py --json` entry points are unchanged.
 
@@ -57,15 +60,15 @@ No local IP addresses or private network identifiers are recorded here.
 - Different DNS answers can be normal because of CDNs and geographic routing.
 - Interface names and DNS settings are not sufficient by themselves to prove VPN state or route selection.
 - Third-party VPN detection remains heuristic; «VPN не обнаружен» is not proof that no VPN or proxy is active.
-- Route-use reporting currently evaluates the selected IPv4 default route, not every destination and not IPv6.
+- Route-use reporting currently evaluates the selected IPv4 default route, not every destination and not IPv6. If route metrics are incomplete across multiple candidates, the selected route remains unknown.
 - No conclusion about censorship or blocking is made from one failed check.
 
 ## Verification status
 
-The owner previously confirmed that the PySide6 GUI opens and that the original 20-test suite passes. Running a complete diagnostic from the GUI, confirming responsiveness, and checking the new QUEST 003 interface/VPN tab remain pending. The new QUEST 003 tests have not yet been run on the owner's machine.
+The owner previously confirmed that the PySide6 GUI opens and that the original 20-test suite passes. Running a complete diagnostic from the GUI, confirming responsiveness, and checking the new QUEST 003 interface/VPN tab remain pending. The initial QUEST 003 GUI report exposed missing IP/DNS fields, broken Cyrillic display, and an unrecognized tunnel adapter. A corrective pass has been committed; its tests and GUI output have not yet been run on the owner's machine.
 
 ## Next action
 
-Pull the development branch, run the expanded unit suite, launch the GUI, and inspect «Сеть и VPN» during a complete diagnostic. Confirm that adapter classification and the selected default route match Windows network settings.
+Pull the latest development branch, run the expanded unit suite, launch the GUI, and inspect «Сеть и VPN». Confirm that addresses/DNS are populated, Russian adapter names are readable, the tunnel adapter is marked as likely VPN, and the route is selected only when metrics support that conclusion.
 
 Deferred Testing-stage work: DNS SERVFAIL/refused and malformed-packet tests, IPv6/AAAA support, offline behavior, and direct UDP/53 blocked scenarios.
