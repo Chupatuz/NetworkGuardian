@@ -226,7 +226,7 @@ class DiagnosticCoreTests(unittest.TestCase):
             "vpn_connections": [],
         }
         result = parse_network_snapshot(payload)
-        self.assertEqual(result["vpn"]["status"], "likely")
+        self.assertEqual(result["vpn"]["status"], "likely_active")
         self.assertEqual(result["vpn"]["traffic_through_vpn"], "yes")
         self.assertEqual(result["adapters"][0]["dns_servers"], ["10.8.0.1", "2001:db8::53"])
         self.assertTrue(result["adapters"][0]["is_default_route"])
@@ -257,7 +257,7 @@ class DiagnosticCoreTests(unittest.TestCase):
             }],
         }
         result = parse_network_snapshot(payload)
-        self.assertEqual(result["vpn"]["status"], "connected")
+        self.assertEqual(result["vpn"]["status"], "confirmed")
         self.assertEqual(result["vpn"]["traffic_through_vpn"], "unknown")
 
     def test_network_snapshot_handles_empty_adapter_list(self):
@@ -397,8 +397,8 @@ class DiagnosticCoreTests(unittest.TestCase):
         with patch("src.network_guardian.diagnostic_core.subprocess.run", return_value=completed) as run:
             get_network_interfaces()
         command = run.call_args.args[0][-1]
-        self.assertIn("EffectiveMetric", command)
-        self.assertIn("InterfaceMetric", command)
+        self.assertIn("Find-NetRoute -RemoteIPAddress", command)
+        self.assertIn("Get-NetRoute -AddressFamily IPv4 |", command)
 
     def test_happ_tunnel_adapter_is_recognized_as_likely_vpn(self):
         result = parse_network_snapshot({
@@ -411,7 +411,7 @@ class DiagnosticCoreTests(unittest.TestCase):
             "interface_metrics": [{"InterfaceIndex": 39, "InterfaceMetric": 25}],
             "vpn_connections": [],
         })
-        self.assertEqual(result["vpn"]["status"], "likely")
+        self.assertEqual(result["vpn"]["status"], "likely_active")
         self.assertEqual(result["vpn"]["traffic_through_vpn"], "yes")
         self.assertTrue(result["adapters"][0]["vpn_likely"])
 
@@ -424,7 +424,7 @@ class DiagnosticCoreTests(unittest.TestCase):
             "configurations": [], "default_routes": [], "interface_metrics": [],
             "vpn_connections": [],
         })
-        self.assertEqual(result["vpn"]["status"], "likely")
+        self.assertEqual(result["vpn"]["status"], "likely_active")
 
     def test_multiple_routes_without_all_metrics_are_not_arbitrarily_selected(self):
         result = parse_network_snapshot({
@@ -492,7 +492,7 @@ class DiagnosticCoreTests(unittest.TestCase):
                                "NextHop": "0.0.0.0", "RouteMetric": 0},
         })
         self.assertEqual(result["ipv4_routing"]["find_net_route"]["interface_index"], 42)
-        self.assertEqual(result["vpn"]["traffic_through_vpn"], "yes")
+        self.assertEqual(result["ipv4_routing"]["find_net_route"]["traffic_through_detected_vpn"], "yes")
         self.assertEqual(result["ipv4_routing"]["default_route_analysis"]["status"], "not_found")
 
     def test_split_tunnel_pair_uses_longest_prefix_over_default_route(self):

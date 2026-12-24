@@ -628,11 +628,19 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
         vpn_status, source, confidence = "not_detected", "system_signals", "limited"
         vpn_message = "Подходящие признаки активного VPN не обнаружены."
 
+    interface_metric_map = {
+        _optional_int(item.get("InterfaceIndex")): _optional_int(item.get("InterfaceMetric"))
+        for item in _items(payload.get("interface_metrics"))
+        if isinstance(item, dict) and _optional_int(item.get("InterfaceIndex")) is not None
+    }
     all_routes = [r for r in _items(payload.get("ipv4_routes")) if isinstance(r, dict)]
     if not all_routes:
         all_routes = [r for r in _items(payload.get("default_routes")) if isinstance(r, dict)]
     for route in all_routes:
         route["DestinationPrefix"] = str(route.get("DestinationPrefix") or "0.0.0.0/0")
+        index = _optional_int(route.get("InterfaceIndex"))
+        if _optional_int(route.get("InterfaceMetric")) is None and index in interface_metric_map:
+            route["InterfaceMetric"] = interface_metric_map[index]
     default_routes = [r for r in all_routes if r["DestinationPrefix"] == "0.0.0.0/0"]
     split_routes = {
         prefix: [r for r in all_routes if r["DestinationPrefix"] == prefix]
@@ -736,6 +744,15 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
         else "unknown"
     )
     find_route["traffic_through_detected_vpn"] = find_traffic
+    if default_analysis.get("status") == "selected" and vpn_indexes:
+        table_traffic = "yes" if default_analysis["selected_interface_index"] in vpn_indexes else "no"
+    else:
+        table_traffic = "unknown"
+    table_traffic_message = {
+        "yes": "Анализ таблицы маршрутов указывает на VPN-интерфейс.",
+        "no": "Выбранный маршрут таблицы не использует обнаруженный VPN-интерфейс.",
+        "unknown": "Таблица маршрутов не позволяет однозначно определить использование VPN.",
+    }[table_traffic]
     if find_traffic == "yes":
         find_route["message"] += " Интерфейс совпадает с обнаруженным VPN-интерфейсом."
     elif find_traffic == "no":
@@ -756,8 +773,8 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
         "active_connections": result.get("vpn", {}).get("active_connections", []),
         "mapped_windows_profiles": mapped_profiles,
         "tunnel_interface_indexes": sorted(vpn_indexes),
-        "traffic_through_vpn": find_traffic,
-        "traffic_message": find_route["message"],
+        "traffic_through_vpn": table_traffic,
+        "traffic_message": table_traffic_message,
     }
     result["default_routes"] = [
         {"interface_index": _optional_int(r.get("InterfaceIndex")),
