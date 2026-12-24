@@ -315,5 +315,17 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertEqual(result["vpn"]["status"], "unknown")
 
 
+    def test_teredo_tunnel_is_not_misclassified_as_vpn(self):
+        result = parse_network_snapshot({
+            "adapters": [{
+                "Name": "Teredo Tunneling Pseudo-Interface",
+                "InterfaceDescription": "Microsoft Teredo Tunneling Pseudo-Interface",
+                "ifIndex": 11, "Status": "Up", "Virtual": True, "HardwareInterface": False,
+            }],
+            "configurations": [], "default_routes": [], "vpn_connections": [],
+        })
+        self.assertEqual(result["vpn"]["status"], "not_detected")
+
+
 if __name__ == "__main__":
     unittest.main()
