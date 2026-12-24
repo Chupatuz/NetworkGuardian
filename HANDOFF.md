@@ -58,7 +58,7 @@ A second root file with byte-identical content was removed. Keep README, PROJECT
 
 ## Owner verification
 
-The original 20-test suite passed on the owner's Windows machine before QUEST 003/004 changes. GitHub Actions on Windows Server 2025 / Python 3.14.11 passed compilation, ran the live PowerShell collector successfully (`status: ok`, 6 adapters), and passed all **48/48 unit tests** for commit `cac6a31`. This includes regressions for Radmin overlay, Teredo, and WAN Miniport false positives. The network snapshot collector allows up to 20 seconds for cold PowerShell startup. The owner still needs to run the expanded suite on the actual Windows 10 machine and inspect the live VPN/route collection.
+The original 20-test suite passed on the owner's Windows machine before QUEST 003/004 changes. GitHub Actions on Windows Server 2025 / Python 3.14.11 passed compilation, ran the live PowerShell collector successfully (`status: ok`, 8 adapters), and passed all **48/48 unit tests** for commit `cac6a31`. This includes regressions for Radmin overlay, Teredo, and WAN Miniport false positives. The network snapshot collector allows up to 20 seconds for cold PowerShell startup. The owner still needs to run the expanded suite on the actual Windows 10 machine and inspect the live VPN/route collection.
 
 Run from the project root:
 
