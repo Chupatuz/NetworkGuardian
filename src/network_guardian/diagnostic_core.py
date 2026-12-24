@@ -507,7 +507,7 @@ def _parse_network_snapshot_legacy(payload: Any) -> dict[str, Any]:
             "route_effective_metric": route["effective_metric"] if route else None,
             "route_gateway": route["gateway"] if route else None,
             "vpn_likely": likely,
-            "vpn_indicators": (["виртуальный адаптер"] if virtual else []) + [f"описание драйвера: {m}" for m in markers],
+            "vpn_indicators": [f"описание драйвера: {m}" for m in markers],
             "network_indicators": (
                 ["Radmin VPN — виртуальная overlay-сеть; не считается интернет-VPN-туннелем"]
                 if overlay_markers else []

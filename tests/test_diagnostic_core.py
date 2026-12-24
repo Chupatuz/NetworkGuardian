@@ -446,6 +446,7 @@ class DiagnosticCoreTests(unittest.TestCase):
         })
         self.assertEqual(result["vpn"]["status"], "not_detected")
         self.assertFalse(result["adapters"][0]["vpn_likely"])
+        self.assertEqual(result["adapters"][0]["vpn_indicators"], [])
         self.assertIn("Radmin VPN", result["adapters"][0]["network_indicators"][0])
 
     def test_multiple_routes_without_all_metrics_are_not_arbitrarily_selected(self):
@@ -489,6 +490,7 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertEqual(result["vpn"]["status"], "not_detected")
         self.assertEqual(result["vpn"]["traffic_through_vpn"], "no")
         self.assertEqual(result["ipv4_routing"]["default_route_analysis"]["selected_interface_index"], 8)
+        self.assertTrue(all(not adapter["vpn_indicators"] for adapter in result["adapters"][:3]))
 
     def test_vpn_state_uses_likely_active_for_known_virtual_adapter(self):
         result = parse_network_snapshot({
