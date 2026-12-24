@@ -57,16 +57,21 @@
 
 ## QUEST 003 — Network Interface & VPN Detection
 
-**Status: IMPLEMENTED in the development branch; owner verification pending.**
+**Status: IMPLEMENTED; field report exposed collection/parsing issues, corrective pass committed; owner re-test pending.**
 
 - [x] Collect Windows adapter metadata, virtual/hardware hints, interface status, IP addresses, DNS, and gateways.
+- [x] Read IP addresses and DNS servers independently by interface index instead of relying only on nested Get-NetIPConfiguration objects.
+- [x] Set PowerShell redirected output to UTF-8 to preserve non-ASCII interface names.
+- [x] Recognize additional VPN driver descriptions while retaining confidence-based classification.
+- [x] Avoid choosing an arbitrary default route when multiple candidates lack comparable interface metrics.
 - [x] Read IPv4 default routes and interface metrics; identify the effective default route.
 - [x] Read active Windows VPN profiles when the cmdlets are available.
 - [x] Classify VPN using multiple signals and confidence labels; interface name alone is not sufficient.
 - [x] Separate VPN connection state from whether the selected default route uses a detected VPN adapter.
 - [x] Add a dedicated «Сеть и VPN» GUI tab.
 - [x] Add parser tests for VPN adapters, false positives, active Windows VPN profiles, partial data, and route metrics.
-- [ ] Verify the new implementation on the owner's Windows machine and inspect the real adapter/route output.
+- [ ] Verify the corrective pass on the owner's Windows machine: IP/DNS should populate, Russian names should render correctly, and the tunnel should be classified as likely VPN.
+- [ ] Compare the selected route with Windows route metrics; ambiguous metrics must remain unknown.
 - [ ] Re-run all unit tests and confirm GUI responsiveness during a complete diagnostic run.
 
 ## Later improvements
