@@ -281,5 +281,29 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertEqual(result["vpn"]["status"], "unknown")
 
 
+    def test_default_route_selection_uses_route_and_interface_metrics(self):
+        payload = {
+            "adapters": [
+                {"Name": "Tunnel", "InterfaceDescription": "Wintun Tunnel", "ifIndex": 42,
+                 "Status": "Up", "Virtual": True, "HardwareInterface": False},
+                {"Name": "Ethernet", "InterfaceDescription": "Ethernet Controller", "ifIndex": 7,
+                 "Status": "Up", "Virtual": False, "HardwareInterface": True},
+            ],
+            "configurations": [],
+            "default_routes": [
+                {"InterfaceIndex": 42, "NextHop": "0.0.0.0", "RouteMetric": 5},
+                {"InterfaceIndex": 7, "NextHop": "192.0.2.1", "RouteMetric": 20},
+            ],
+            "interface_metrics": [
+                {"InterfaceIndex": 42, "InterfaceMetric": 100},
+                {"InterfaceIndex": 7, "InterfaceMetric": 5},
+            ],
+            "vpn_connections": [],
+        }
+        result = parse_network_snapshot(payload)
+        self.assertEqual(result["primary_default_route"]["interface_index"], 7)
+        self.assertEqual(result["vpn"]["traffic_through_vpn"], "no")
+
+
 if __name__ == "__main__":
     unittest.main()
