@@ -30,7 +30,7 @@ python -m unittest discover -s tests -v
 python main.py
 ```
 
-Result: **12/12 unit tests passed**.
+Result: **20/20 unit tests passed** in the latest run, including the new DNS tests.
 
 Live diagnostic checks succeeded:
 - Local IPv4: `192.168.0.10`
@@ -42,11 +42,7 @@ Live diagnostic checks succeeded:
 - HTTP: 200 OK.
 - Route parsing: one hop (`172.66.147.243`) with three responses was parsed from Windows `tracert` output.
 
-The latest verified console output did not include a JSON-mode run. JSON mode worked in an earlier run, but recheck it after the latest parser update:
-
-```bat
-python main.py --json
-```
+The owner also ran `python main.py --json` successfully after the route parser and DNS updates. JSON output was valid.
 
 ## Current implementation
 
@@ -63,7 +59,7 @@ python main.py --json
 - Bounded Windows `tracert` parsing, including Russian `мс` output.
 - Human-readable and JSON report modes.
 
-QUEST 002 code and tests have been committed to the development branch. The new tests and live DNS behavior have **not yet been verified on the owner's Windows machine**.
+QUEST 002 code and tests are committed to the development branch and were verified by the owner on Windows on 2026-12-24. The test suite passed **20/20**. Windows DNS configuration discovery succeeded; the system resolver and direct Cloudflare `1.1.1.1` UDP/53 query both returned the same two IPv4 addresses for `example.com`. The DNS comparison reported `same`. DNS configuration discovery took about 1431 ms; the independent query took about 0.9 ms. IPv6/AAAA, offline behavior, and networks blocking direct UDP/53 remain untested.
 
 Key source and test files:
 - `main.py`
@@ -81,17 +77,20 @@ Key source and test files:
 
 ## Next task
 
-**QUEST 002 — DNS Diagnostics**
+**QUEST 002 — hardening and edge-case coverage**
 
-1. Identify DNS servers configured in Windows with a robust, testable method.
-2. Test the Windows system resolver.
-3. Compare with an independent resolver, initially Cloudflare 1.1.1.1.
-4. Distinguish timeout, NXDOMAIN, connection failure, and successful resolution.
-5. Explain differing answers carefully; do not treat different CDN IPs alone as a fault.
-6. Add unit tests and verify on the owner's PC.
+1. Add tests for DNS `SERVFAIL`, `REFUSED`, malformed packets, and invalid/truncated DNS responses.
+2. Test behavior when internet access is unavailable or direct UDP/53 is blocked.
+3. Consider IPv6 DNS server discovery and AAAA queries.
+4. Preserve careful interpretation: differing CDN/geographic answers are not proof of a fault.
+5. Keep changes on the development branch and do not merge to `main` before review.
 
-Before or alongside DNS work, re-run `python main.py --json` after the latest route parser update.
+Owner's latest verification commands:
 
+```bat
+python -m unittest discover -s tests -v
+python main.py --json
+```
 ## Working rules
 
 - The owner is the product lead and runs/tests the program.
