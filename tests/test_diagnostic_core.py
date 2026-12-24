@@ -567,5 +567,16 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertEqual(result["ipv4_routing"]["find_net_route"]["traffic_through_detected_vpn"], "yes")
 
 
+    def test_vpn_state_is_unknown_when_windows_profile_query_failed(self):
+        result = parse_network_snapshot({
+            "adapters": [{"Name": "Ethernet", "InterfaceDescription": "Ethernet Controller",
+                          "ifIndex": 7, "Status": "Up", "Virtual": False,
+                          "HardwareInterface": True}],
+            "configurations": [], "default_routes": [], "vpn_connections": [],
+            "vpn_collection_succeeded": False,
+        })
+        self.assertEqual(result["vpn"]["status"], "unknown")
+
+
 if __name__ == "__main__":
     unittest.main()

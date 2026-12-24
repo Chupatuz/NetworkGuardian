@@ -621,7 +621,7 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     elif vpn_indexes:
         vpn_status, source, confidence = "likely_active", "virtual_adapter", "medium"
         vpn_message = "Обнаружен активный виртуальный адаптер с признаками VPN-туннеля."
-    elif payload.get("collection_error") and not adapters:
+    elif payload.get("vpn_collection_succeeded") is False or (payload.get("collection_error") and not adapters):
         vpn_status, source, confidence = "unknown", "insufficient_data", "none"
         vpn_message = "Не удалось получить список адаптеров Windows; состояние VPN неизвестно."
     else:
@@ -810,7 +810,7 @@ def get_network_interfaces() -> dict[str, Any]:
     """Collect Windows adapter metadata, addresses, DNS, routes, and VPN sessions."""
     command = r"""
 $ErrorActionPreference = 'Stop'
-$adapters = @(); $configurations = @(); $routes = @(); $ipv4Routes = @(); $findNetRoute = $null; $interfaceMetrics = @(); $vpnConnections = @(); $ipAddresses = @(); $dnsServers = @()
+$adapters = @(); $configurations = @(); $routes = @(); $ipv4Routes = @(); $findNetRoute = $null; $interfaceMetrics = @(); $vpnConnections = @(); $ipAddresses = @(); $dnsServers = @(); $vpnCollectionSucceeded = $false
 $errors = @()
 try { $adapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,Status,MacAddress,LinkSpeed,MediaType,PhysicalMediaType,Virtual,HardwareInterface) } catch { $errors += $_.Exception.Message }
 try { $configurations = @(Get-NetIPConfiguration -All | Select-Object InterfaceIndex,InterfaceAlias,IPv4Address,IPv6Address,IPv4DefaultGateway,IPv6DefaultGateway,DNSServer) } catch { $errors += $_.Exception.Message }
@@ -821,9 +821,9 @@ try { $interfaceMetrics = @(Get-NetIPInterface -AddressFamily IPv4 | Select-Obje
 try { $ipAddresses = @(Get-NetIPAddress -ErrorAction Stop | Where-Object { $_.AddressState -eq 'Preferred' -and $_.IPAddress -notlike '169.254*' } | Select-Object InterfaceIndex,IPAddress,AddressFamily) } catch { $errors += $_.Exception.Message }
 try { $dnsServers = @(Get-DnsClientServerAddress -ErrorAction Stop | Where-Object { $_.ServerAddresses.Count -gt 0 } | Select-Object InterfaceIndex,AddressFamily,ServerAddresses) } catch { $errors += $_.Exception.Message }
 $collectionError = ($errors -join '; ')
-try { $vpnConnections = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType,InterfaceIndex) } catch {}
-try { $vpnConnections += @(Get-VpnConnection -AllUserConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType,InterfaceIndex) } catch {}
-[PSCustomObject]@{ adapters=$adapters; configurations=$configurations; ip_addresses=$ipAddresses; dns_servers=$dnsServers; default_routes=$routes; ipv4_routes=$ipv4Routes; find_net_route=$findNetRoute; find_net_route_destination='1.1.1.1'; interface_metrics=$interfaceMetrics; vpn_connections=$vpnConnections; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
+try { $vpnConnections = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType,InterfaceIndex); $vpnCollectionSucceeded = $true } catch {}
+try { $vpnConnections += @(Get-VpnConnection -AllUserConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType,InterfaceIndex); $vpnCollectionSucceeded = $true } catch {}
+[PSCustomObject]@{ adapters=$adapters; configurations=$configurations; ip_addresses=$ipAddresses; dns_servers=$dnsServers; default_routes=$routes; ipv4_routes=$ipv4Routes; find_net_route=$findNetRoute; find_net_route_destination='1.1.1.1'; interface_metrics=$interfaceMetrics; vpn_connections=$vpnConnections; vpn_collection_succeeded=$vpnCollectionSucceeded; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
 """
     try:
         utf8_command = "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); " + command
