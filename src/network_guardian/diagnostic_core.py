@@ -474,12 +474,12 @@ def get_network_interfaces() -> dict[str, Any]:
     command = r"""
 $ErrorActionPreference = 'Stop'
 $adapters = @(); $configurations = @(); $routes = @(); $interfaceMetrics = @(); $vpnConnections = @()
-try {
-  $adapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,Status,MacAddress,LinkSpeed,MediaType,PhysicalMediaType,Virtual,HardwareInterface)
-  $configurations = @(Get-NetIPConfiguration -All | Select-Object InterfaceIndex,InterfaceAlias,IPv4Address,IPv6Address,IPv4DefaultGateway,IPv6DefaultGateway,DNSServer)
-  $routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Select-Object InterfaceIndex,NextHop,RouteMetric)
-  $interfaceMetrics = @(Get-NetIPInterface -AddressFamily IPv4 | Select-Object InterfaceIndex,InterfaceMetric)
-} catch { $collectionError = $_.Exception.Message }
+$errors = @()
+try { $adapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,Status,MacAddress,LinkSpeed,MediaType,PhysicalMediaType,Virtual,HardwareInterface) } catch { $errors += $_.Exception.Message }
+try { $configurations = @(Get-NetIPConfiguration -All | Select-Object InterfaceIndex,InterfaceAlias,IPv4Address,IPv6Address,IPv4DefaultGateway,IPv6DefaultGateway,DNSServer) } catch { $errors += $_.Exception.Message }
+try { $routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Select-Object InterfaceIndex,NextHop,RouteMetric) } catch { $errors += $_.Exception.Message }
+try { $interfaceMetrics = @(Get-NetIPInterface -AddressFamily IPv4 | Select-Object InterfaceIndex,InterfaceMetric) } catch { $errors += $_.Exception.Message }
+$collectionError = ($errors -join '; ')
 try { $vpnConnections = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType) } catch {}
 try { $vpnConnections += @(Get-VpnConnection -AllUserConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType) } catch {}
 [PSCustomObject]@{ adapters=$adapters; configurations=$configurations; default_routes=$routes; interface_metrics=$interfaceMetrics; vpn_connections=$vpnConnections; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
@@ -796,6 +796,20 @@ def print_report(report: dict[str, Any], as_json: bool = False) -> None:
             )
         if "error" in result:
             print(f"    Ошибка: {result['error']}")
+    interfaces = report.get("network_interfaces", {})
+    vpn = interfaces.get("vpn", {})
+    if interfaces:
+        print("\nСетевые интерфейсы:")
+        print(f"  VPN: {vpn.get('status', 'unknown')} — {vpn.get('message', '')}")
+        print(f"  Маршрут по умолчанию через VPN: {vpn.get('traffic_through_vpn', 'unknown')}")
+        for adapter in interfaces.get("adapters", []):
+            addresses = ", ".join(adapter.get("ipv4_addresses", [])) or "IPv4 не назначен"
+            print(f"  {adapter.get('name', 'Интерфейс')} [{adapter.get('status', 'Unknown')}]: {addresses}")
+            print(f"    DNS: {', '.join(adapter.get('dns_servers', [])) or 'не настроен'}")
+            if adapter.get("is_primary_default_route"):
+                print("    Выбранный IPv4 маршрут по умолчанию")
+        if interfaces.get("message"):
+            print(f"  {interfaces['message']}")
     print(f"\nПримечание: {report['note']}")
 
 
