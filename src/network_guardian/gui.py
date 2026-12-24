@@ -39,6 +39,9 @@ STATUS_LABELS = {
     "different": "Различается",
     "incomplete": "Неполное сравнение",
     "not_configured": "Не настроено",
+    "connected": "VPN подключён",
+    "likely": "VPN вероятно активен",
+    "not_detected": "VPN не обнаружен",
 }
 
 
@@ -147,10 +150,14 @@ class MainWindow(QMainWindow):
         summary_layout.addLayout(cards)
         summary_layout.addStretch(1)
 
+        self.network_view = QPlainTextEdit()
+        self.network_view.setReadOnly(True)
+        self.network_view.setPlaceholderText("Сетевые интерфейсы и состояние VPN появятся после диагностики.")
         self.expert_view = QPlainTextEdit()
         self.expert_view.setReadOnly(True)
         self.expert_view.setPlaceholderText("Подробный отчёт появится после диагностики.")
         self.tabs.addTab(self.summary_page, "Обзор")
+        self.tabs.addTab(self.network_view, "Сеть и VPN")
         self.tabs.addTab(self.expert_view, "Подробности")
         root_layout.addWidget(self.tabs, 1)
 
@@ -277,6 +284,41 @@ class MainWindow(QMainWindow):
         if gateway_status == "no_reply":
             overall += " Шлюз не ответил на ping; ICMP может фильтроваться."
         self.overall_label.setText(overall)
+        interfaces = report.get("network_interfaces", {})
+        vpn = interfaces.get("vpn", {})
+        interface_lines = [
+            "СОСТОЯНИЕ VPN",
+            f"Статус: {STATUS_LABELS.get(vpn.get('status', 'unknown'), vpn.get('status', 'unknown'))}",
+            f"Уверенность: {vpn.get('confidence', 'не определена')}",
+            vpn.get("message", "Сведения о VPN отсутствуют."),
+            f"Маршрут по умолчанию через VPN: {vpn.get('traffic_through_vpn', 'unknown')}",
+            vpn.get("traffic_message", ""),
+            "",
+            "СЕТЕВЫЕ ИНТЕРФЕЙСЫ",
+        ]
+        if interfaces.get("status") != "ok":
+            interface_lines.append(interfaces.get("message", "Не удалось получить сведения об интерфейсах."))
+        else:
+            for adapter in interfaces.get("adapters", []):
+                state = adapter.get("status", "Unknown")
+                kind = "виртуальный" if adapter.get("is_virtual") else "физический/неопределённый"
+                interface_lines.extend([
+                    "",
+                    f"{adapter.get('name', 'Интерфейс')} — {state} ({kind})",
+                    f"Описание: {adapter.get('description') or 'не указано'}",
+                    f"IPv4: {', '.join(adapter.get('ipv4_addresses', [])) or 'нет'}",
+                    f"IPv6: {', '.join(adapter.get('ipv6_addresses', [])) or 'нет'}",
+                    f"Шлюзы: {', '.join(adapter.get('gateways', [])) or 'нет'}",
+                    f"DNS: {', '.join(adapter.get('dns_servers', [])) or 'нет'}",
+                    f"Маршрут по умолчанию: {'да' if adapter.get('is_default_route') else 'нет'}",
+                ])
+                if adapter.get("vpn_indicators"):
+                    interface_lines.append("Признаки VPN: " + "; ".join(adapter["vpn_indicators"]))
+            if not interfaces.get("adapters"):
+                interface_lines.append("Сетевые адаптеры не обнаружены.")
+            if interfaces.get("collection_warning"):
+                interface_lines.extend(["", "Предупреждение Windows: " + interfaces["collection_warning"]])
+        self.network_view.setPlainText("\\n".join(interface_lines))
         self.status_label.setText(f'Диагностика завершена: {report.get("target", "")}')
         self.expert_view.setPlainText(json.dumps(report, ensure_ascii=False, indent=2))
 
