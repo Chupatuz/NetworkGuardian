@@ -47,12 +47,27 @@
 - [x] Preserve the existing CLI and JSON entry point.
 
 ### Owner verification still required
-- [ ] Install GUI dependency with `python -m pip install -r requirements.txt`.
-- [ ] Launch with `python gui.py` on Windows.
+- [x] Install GUI dependency with `python -m pip install -r requirements.txt`.
+- [x] Launch with `python gui.py` on Windows; owner reported that the window opened.
 - [ ] Run diagnostics from the GUI and confirm the window remains responsive.
-- [ ] Confirm the expert view includes the VPN/tunnel interface and its DNS settings.
-- [ ] Re-run `python -m unittest discover -s tests -v`.
+- [ ] Confirm the interface/VPN tab and expert report show the actual adapter data.
+- [x] Run the original unit suite: 20/20 passed before QUEST 003 changes.
+- [ ] Re-run the expanded unit suite after QUEST 003 changes.
 - [ ] Review GUI layout at the owner's Windows display scaling.
+
+## QUEST 003 — Network Interface & VPN Detection
+
+**Status: IMPLEMENTED in the development branch; owner verification pending.**
+
+- [x] Collect Windows adapter metadata, virtual/hardware hints, interface status, IP addresses, DNS, and gateways.
+- [x] Read IPv4 default routes and interface metrics; identify the effective default route.
+- [x] Read active Windows VPN profiles when the cmdlets are available.
+- [x] Classify VPN using multiple signals and confidence labels; interface name alone is not sufficient.
+- [x] Separate VPN connection state from whether the selected default route uses a detected VPN adapter.
+- [x] Add a dedicated «Сеть и VPN» GUI tab.
+- [x] Add parser tests for VPN adapters, false positives, active Windows VPN profiles, partial data, and route metrics.
+- [ ] Verify the new implementation on the owner's Windows machine and inspect the real adapter/route output.
+- [ ] Re-run all unit tests and confirm GUI responsiveness during a complete diagnostic run.
 
 ## Later improvements
 
