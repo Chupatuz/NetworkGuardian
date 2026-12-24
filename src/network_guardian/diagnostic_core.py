@@ -383,7 +383,10 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     for item in _items(payload.get("interface_metrics")):
         if isinstance(item, dict):
             try:
-                interface_metrics[int(item["InterfaceIndex"])] = int(item.get("InterfaceMetric", 0) or 0)
+                raw_metric = item.get("InterfaceMetric")
+                if raw_metric is None:
+                    continue
+                interface_metrics[int(item["InterfaceIndex"])] = int(raw_metric)
             except (KeyError, TypeError, ValueError):
                 continue
     routes = {}
