@@ -34,7 +34,7 @@ Result: **20/20 unit tests passed**. JSON output was valid.
 
 The live report confirmed successful external TCP, a 5/5 TCP stability sample, successful system DNS and independent Cloudflare DNS with matching IPv4 answers, TLS 1.3, and HTTP 200. The gateway did not reply to ICMP in the reported run; that does not prove a gateway fault.
 
-The owner also reported two interfaces with configured DNS: a VPN/tunnel interface named `happ-xray` and an Ethernet interface. Treat these as local observations only. Do not write local IP addresses or private network identifiers into public repository documentation. The report does not prove which interface Windows used for its system DNS query.
+The owner also reported configured DNS on a VPN/tunnel interface and an Ethernet interface. Treat these as local observations only. Do not write local IP addresses, interface names, or other private network identifiers into public repository documentation. The earlier report did not prove which interface Windows used for its system DNS query.
 
 ## Current implementation
 
