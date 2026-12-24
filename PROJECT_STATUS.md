@@ -56,6 +56,8 @@ No local IP addresses or private network identifiers are recorded here.
 - Missing traceroute replies do not prove a network fault.
 - Different DNS answers can be normal because of CDNs and geographic routing.
 - Interface names and DNS settings are not sufficient by themselves to prove VPN state or route selection.
+- Third-party VPN detection remains heuristic; «VPN не обнаружен» is not proof that no VPN or proxy is active.
+- Route-use reporting currently evaluates the selected IPv4 default route, not every destination and not IPv6.
 - No conclusion about censorship or blocking is made from one failed check.
 
 ## Verification status
