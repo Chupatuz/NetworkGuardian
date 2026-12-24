@@ -52,7 +52,10 @@ The owner also reported configured DNS on a VPN/tunnel interface and an Ethernet
 - `src/network_guardian/gui.py`: PySide6 main window, target input, background QThread worker, overview cards, and expert JSON tab.
 - The GUI displays configured DNS servers together with Windows interface names.
 - A dedicated «Сеть и VPN» tab now lists adapter metadata, IP/DNS/gateway details, default routes, VPN connection state, and route usage.
-- VPN classification uses active Windows VPN profiles or combined virtual-adapter/driver-description indicators. A name match alone is not enough.
+- VPN classification uses active Windows VPN profiles or known tunnel/VPN driver-description indicators. A name match alone is not enough.
+- After the first owner report, IP/DNS collection was changed to query Get-NetIPAddress and Get-DnsClientServerAddress independently and join by interface index. PowerShell output is explicitly UTF-8.
+- Added known driver-description indicators for additional VPN clients. Active adapter with a recognized driver is reported as likely VPN, not confirmed.
+- If multiple default routes cannot be ranked because interface metrics are missing, the GUI no longer claims one is selected. An IPv4 next hop of 0.0.0.0 is described as on-link.
 - The owner reported that the initial GUI window opened successfully. Full diagnostics in the GUI and the new tab still need verification.
 - The diagnostic core public interface and CLI/JSON entry point were not changed.
 
@@ -91,7 +94,7 @@ Do not claim local GUI verification until the owner provides the output.
 
 Implemented in the active development branch. `src/network_guardian/diagnostic_core.py` collects Windows adapter metadata, IP/DNS/gateway configuration, IPv4 default routes and interface metrics, and active Windows VPN profiles. `parse_network_snapshot` normalizes the results, estimates VPN state using multiple signals, and distinguishes an active VPN connection from use of the selected default route. The GUI has a «Сеть и VPN» tab. Unit tests cover virtual VPN adapter detection, name-only false positives, Windows VPN profiles, empty/invalid data, and effective route selection.
 
-**Owner verification pending:** pull the branch, run the expanded test suite, run a complete GUI diagnostic, and compare the reported adapters/routes with Windows settings.
+**Owner verification pending:** pull the branch, run the expanded test suite, run a complete GUI diagnostic, and confirm that IP/DNS fields populate, Cyrillic names render correctly, the active tunnel is marked as likely VPN, and route selection is not arbitrary when metrics are incomplete.
 
 Deferred Testing-stage items: DNS SERVFAIL/REFUSED and malformed-packet tests, IPv6/AAAA support, offline behavior, and networks blocking direct UDP/53.
 
