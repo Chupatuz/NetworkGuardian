@@ -553,5 +553,18 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertIn("MSFT_NetRoute", command)
 
 
+    def test_find_net_route_accepts_ifindex_property_from_cim_route(self):
+        result = parse_network_snapshot({
+            "adapters": [{"Name": "Tunnel", "InterfaceDescription": "Wintun Tunnel",
+                          "ifIndex": 42, "Status": "Up", "Virtual": True,
+                          "HardwareInterface": False}],
+            "configurations": [], "default_routes": [],
+            "find_net_route": {"ifIndex": 42, "DestinationPrefix": "0.0.0.0/0",
+                               "NextHop": "0.0.0.0"},
+        })
+        self.assertEqual(result["ipv4_routing"]["find_net_route"]["interface_index"], 42)
+        self.assertEqual(result["ipv4_routing"]["find_net_route"]["traffic_through_detected_vpn"], "yes")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -721,6 +721,8 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     raw_find = payload.get("find_net_route")
     if isinstance(raw_find, dict):
         find_index = _optional_int(raw_find.get("InterfaceIndex"))
+        if find_index is None:
+            find_index = _optional_int(raw_find.get("ifIndex"))
         find_route = {
             "status": "ok" if find_index is not None else "unknown",
             "destination": str(payload.get("find_net_route_destination") or "1.1.1.1"),
@@ -808,13 +810,13 @@ try { $adapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,Interface
 try { $configurations = @(Get-NetIPConfiguration -All | Select-Object InterfaceIndex,InterfaceAlias,IPv4Address,IPv6Address,IPv4DefaultGateway,IPv6DefaultGateway,DNSServer) } catch { $errors += $_.Exception.Message }
 try { $routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Select-Object InterfaceIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric) } catch { $errors += $_.Exception.Message }
 try { $ipv4Routes = @(Get-NetRoute -AddressFamily IPv4 | Select-Object InterfaceIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric) } catch { $errors += $_.Exception.Message }
-try { $found = @(Find-NetRoute -RemoteIPAddress '1.1.1.1' -ErrorAction Stop); $findNetRoute = @($found | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_NetRoute' } | Select-Object -First 1 InterfaceIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric) | Select-Object -First 1 } catch { $findNetRoute = $null }
+try { $found = @(Find-NetRoute -RemoteIPAddress '1.1.1.1' -ErrorAction Stop); $findNetRoute = @($found | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_NetRoute' } | Select-Object -First 1 InterfaceIndex,ifIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric) | Select-Object -First 1 } catch { $findNetRoute = $null }
 try { $interfaceMetrics = @(Get-NetIPInterface -AddressFamily IPv4 | Select-Object InterfaceIndex,InterfaceMetric) } catch { $errors += $_.Exception.Message }
 try { $ipAddresses = @(Get-NetIPAddress -ErrorAction Stop | Where-Object { $_.AddressState -eq 'Preferred' -and $_.IPAddress -notlike '169.254*' } | Select-Object InterfaceIndex,IPAddress,AddressFamily) } catch { $errors += $_.Exception.Message }
 try { $dnsServers = @(Get-DnsClientServerAddress -ErrorAction Stop | Where-Object { $_.ServerAddresses.Count -gt 0 } | Select-Object InterfaceIndex,AddressFamily,ServerAddresses) } catch { $errors += $_.Exception.Message }
 $collectionError = ($errors -join '; ')
 try { $vpnConnections = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType,InterfaceIndex) } catch {}
-try { $vpnConnections += @(Get-VpnConnection -AllUserConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType) } catch {}
+try { $vpnConnections += @(Get-VpnConnection -AllUserConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType,InterfaceIndex) } catch {}
 [PSCustomObject]@{ adapters=$adapters; configurations=$configurations; ip_addresses=$ipAddresses; dns_servers=$dnsServers; default_routes=$routes; ipv4_routes=$ipv4Routes; find_net_route=$findNetRoute; find_net_route_destination='1.1.1.1'; interface_metrics=$interfaceMetrics; vpn_connections=$vpnConnections; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
 """
     try:
