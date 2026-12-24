@@ -327,5 +327,75 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertEqual(result["vpn"]["status"], "not_detected")
 
 
+    def test_explicit_windows_ip_and_dns_lists_are_joined_by_interface_index(self):
+        result = parse_network_snapshot({
+            "adapters": [{
+                "Name": "Ethernet", "InterfaceDescription": "Ethernet Controller",
+                "ifIndex": 7, "Status": "Up", "Virtual": False, "HardwareInterface": True,
+            }],
+            "configurations": [],
+            "ip_addresses": [
+                {"InterfaceIndex": 7, "IPAddress": "192.0.2.10", "AddressFamily": "IPv4"},
+                {"InterfaceIndex": 7, "IPAddress": "2001:db8::10", "AddressFamily": "IPv6"},
+            ],
+            "dns_servers": [
+                {"InterfaceIndex": 7, "AddressFamily": "IPv4", "ServerAddresses": ["8.8.8.8"]},
+                {"InterfaceIndex": 7, "AddressFamily": "IPv6", "ServerAddresses": ["2001:4860:4860::8888"]},
+            ],
+            "default_routes": [],
+            "interface_metrics": [],
+            "vpn_connections": [],
+        })
+        adapter = result["adapters"][0]
+        self.assertEqual(adapter["ipv4_addresses"], ["192.0.2.10"])
+        self.assertEqual(adapter["ipv6_addresses"], ["2001:db8::10"])
+        self.assertEqual(adapter["dns_servers"], ["8.8.8.8", "2001:4860:4860::8888"])
+
+    def test_happ_tunnel_adapter_is_recognized_as_likely_vpn(self):
+        result = parse_network_snapshot({
+            "adapters": [{
+                "Name": "tunnel-adapter", "InterfaceDescription": "Happ Tunnel",
+                "ifIndex": 39, "Status": "Up", "Virtual": True, "HardwareInterface": False,
+            }],
+            "configurations": [],
+            "default_routes": [{"InterfaceIndex": 39, "NextHop": "0.0.0.0", "RouteMetric": 0}],
+            "interface_metrics": [{"InterfaceIndex": 39, "InterfaceMetric": 25}],
+            "vpn_connections": [],
+        })
+        self.assertEqual(result["vpn"]["status"], "likely")
+        self.assertEqual(result["vpn"]["traffic_through_vpn"], "yes")
+        self.assertTrue(result["adapters"][0]["vpn_likely"])
+
+    def test_radmin_vpn_adapter_is_recognized_when_active(self):
+        result = parse_network_snapshot({
+            "adapters": [{
+                "Name": "Radmin VPN", "InterfaceDescription": "Famatech Radmin VPN Ethernet Adapter",
+                "ifIndex": 55, "Status": "Up", "Virtual": True, "HardwareInterface": False,
+            }],
+            "configurations": [], "default_routes": [], "interface_metrics": [],
+            "vpn_connections": [],
+        })
+        self.assertEqual(result["vpn"]["status"], "likely")
+
+    def test_multiple_routes_without_all_metrics_are_not_arbitrarily_selected(self):
+        result = parse_network_snapshot({
+            "adapters": [
+                {"Name": "Tunnel", "InterfaceDescription": "Happ Tunnel", "ifIndex": 39,
+                 "Status": "Up", "Virtual": True, "HardwareInterface": False},
+                {"Name": "Ethernet", "InterfaceDescription": "Ethernet Controller", "ifIndex": 7,
+                 "Status": "Up", "Virtual": False, "HardwareInterface": True},
+            ],
+            "configurations": [],
+            "default_routes": [
+                {"InterfaceIndex": 39, "NextHop": "0.0.0.0", "RouteMetric": 0},
+                {"InterfaceIndex": 7, "NextHop": "192.0.2.1", "RouteMetric": 10},
+            ],
+            "interface_metrics": [{"InterfaceIndex": 39, "InterfaceMetric": 25}],
+            "vpn_connections": [],
+        })
+        self.assertIsNone(result["primary_default_route"])
+        self.assertEqual(result["vpn"]["traffic_through_vpn"], "unknown")
+
+
 if __name__ == "__main__":
     unittest.main()
