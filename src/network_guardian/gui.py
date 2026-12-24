@@ -297,9 +297,13 @@ class MainWindow(QMainWindow):
             "ВЫБРАННЫЙ IPv4 МАРШРУТ",
             (
                 f"Интерфейс №{interfaces['primary_default_route'].get('interface_index')}; "
-                f"шлюз: {interfaces['primary_default_route'].get('gateway') or 'не указан'}; "
+                f"шлюз: {'напрямую (on-link)' if interfaces['primary_default_route'].get('gateway') == '0.0.0.0' else (interfaces['primary_default_route'].get('gateway') or 'не указан')}; "
                 f"метрика: {interfaces['primary_default_route'].get('effective_metric')}"
-                if interfaces.get("primary_default_route") else "Маршрут по умолчанию не найден."
+                if interfaces.get("primary_default_route")
+                else (
+                    "Маршруты найдены, но их приоритет нельзя надёжно сравнить: отсутствуют метрики интерфейсов."
+                    if interfaces.get("default_routes") else "Маршрут по умолчанию не найден."
+                )
             ),
             "",
             "СЕТЕВЫЕ ИНТЕРФЕЙСЫ",
@@ -319,6 +323,8 @@ class MainWindow(QMainWindow):
                     f"Шлюзы: {', '.join(adapter.get('gateways', [])) or 'нет'}",
                     f"DNS: {', '.join(adapter.get('dns_servers', [])) or 'нет'}",
                     f"Есть маршрут по умолчанию: {'да' if adapter.get('is_default_route') else 'нет'}",
+                    f"Метрика маршрута: {adapter.get('route_metric') if adapter.get('route_metric') is not None else 'не определена'}",
+                    f"Шлюз маршрута: {'напрямую (on-link)' if adapter.get('route_gateway') == '0.0.0.0' else (adapter.get('route_gateway') or 'не указан')}",
                     f"Выбранный маршрут: {'да' if adapter.get('is_primary_default_route') else 'нет'}",
                 ])
                 if adapter.get("vpn_indicators"):
