@@ -46,16 +46,19 @@ The owner also reported two interfaces with configured DNS: a VPN/tunnel interfa
 - External TCP, stability sample, HTTPS/TLS, HTTP, gateway ping, and bounded Windows `tracert`.
 - Human-readable and JSON report modes.
 
-### Windows GUI — initial implementation committed
+### Windows GUI — implemented and launch-confirmed by owner
 - `requirements.txt`: PySide6 dependency.
 - `gui.py`: desktop launcher.
 - `src/network_guardian/gui.py`: PySide6 main window, target input, background QThread worker, overview cards, and expert JSON tab.
-- The GUI displays configured DNS servers together with Windows interface names. This makes a VPN/tunnel adapter visible in the report but does not yet classify VPN state reliably.
+- The GUI displays configured DNS servers together with Windows interface names.
+- A dedicated «Сеть и VPN» tab now lists adapter metadata, IP/DNS/gateway details, default routes, VPN connection state, and route usage.
+- VPN classification uses active Windows VPN profiles or combined virtual-adapter/driver-description indicators. A name match alone is not enough.
+- The owner reported that the initial GUI window opened successfully. Full diagnostics in the GUI and the new tab still need verification.
 - The diagnostic core public interface and CLI/JSON entry point were not changed.
 
 ## Owner verification still pending
 
-The GUI code has been committed to the development branch but has **not** been run on the owner's Windows machine yet. Ask the owner to run:
+The owner confirmed that the initial GUI window opened. Ask the owner to pull the latest branch and verify the full diagnostic and new interface/VPN tab:
 
 ```powershell
 cd /d E:\GitHub\NetworkGuardian
@@ -79,12 +82,16 @@ Do not claim local GUI verification until the owner provides the output.
 - One parsed route hop is not a complete route map.
 - Missing traceroute replies do not prove a network fault.
 - Different DNS answers can be normal because of CDN/geographic routing.
+- VPN discovery is heuristic for third-party tunnel clients. «VPN не обнаружен» is not proof that no VPN or proxy is active.
+- Route-use reporting currently evaluates the selected IPv4 default route, not every destination and not IPv6.
 - Interface names and DNS settings alone do not prove VPN state or actual route selection.
 - Do not claim censorship, filtering, or a specific cause from one failed test.
 
-## Next task
+## QUEST 003 — Network Interface & VPN Detection
 
-Complete Stage 2 verification on the owner's Windows machine. Fix any runtime or layout issues found. Then improve interface metadata and VPN classification using reliable Windows adapter properties, while keeping the diagnostic core and CLI/JSON compatibility.
+Implemented in the active development branch. `src/network_guardian/diagnostic_core.py` collects Windows adapter metadata, IP/DNS/gateway configuration, IPv4 default routes and interface metrics, and active Windows VPN profiles. `parse_network_snapshot` normalizes the results, estimates VPN state using multiple signals, and distinguishes an active VPN connection from use of the selected default route. The GUI has a «Сеть и VPN» tab. Unit tests cover virtual VPN adapter detection, name-only false positives, Windows VPN profiles, empty/invalid data, and effective route selection.
+
+**Owner verification pending:** pull the branch, run the expanded test suite, run a complete GUI diagnostic, and compare the reported adapters/routes with Windows settings.
 
 Deferred Testing-stage items: DNS SERVFAIL/REFUSED and malformed-packet tests, IPv6/AAAA support, offline behavior, and networks blocking direct UDP/53.
 
