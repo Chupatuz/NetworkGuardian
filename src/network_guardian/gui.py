@@ -351,6 +351,8 @@ class MainWindow(QMainWindow):
                 ])
                 if adapter.get("vpn_indicators"):
                     interface_lines.append("Признаки VPN: " + "; ".join(adapter["vpn_indicators"]))
+                if adapter.get("network_indicators"):
+                    interface_lines.append("Другие сетевые функции: " + "; ".join(adapter["network_indicators"]))
             if not interfaces.get("adapters"):
                 interface_lines.append("Сетевые адаптеры не обнаружены.")
             if interfaces.get("collection_warning"):

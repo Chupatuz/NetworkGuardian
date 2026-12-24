@@ -435,7 +435,7 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertEqual(result["vpn"]["traffic_through_vpn"], "yes")
         self.assertTrue(result["adapters"][0]["vpn_likely"])
 
-    def test_radmin_vpn_adapter_is_recognized_when_active(self):
+    def test_radmin_overlay_adapter_does_not_count_as_internet_vpn(self):
         result = parse_network_snapshot({
             "adapters": [{
                 "Name": "Radmin VPN", "InterfaceDescription": "Famatech Radmin VPN Ethernet Adapter",
@@ -444,7 +444,9 @@ class DiagnosticCoreTests(unittest.TestCase):
             "configurations": [], "default_routes": [], "interface_metrics": [],
             "vpn_connections": [],
         })
-        self.assertEqual(result["vpn"]["status"], "likely_active")
+        self.assertEqual(result["vpn"]["status"], "not_detected")
+        self.assertFalse(result["adapters"][0]["vpn_likely"])
+        self.assertIn("Radmin VPN", result["adapters"][0]["network_indicators"][0])
 
     def test_multiple_routes_without_all_metrics_are_not_arbitrarily_selected(self):
         result = parse_network_snapshot({
@@ -465,6 +467,28 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertIsNone(result["primary_default_route"])
         self.assertEqual(result["vpn"]["traffic_through_vpn"], "unknown")
 
+
+    def test_radmin_teredo_and_wan_miniports_do_not_trigger_vpn_detection(self):
+        result = parse_network_snapshot({
+            "adapters": [
+                {"Name": "Radmin VPN", "InterfaceDescription": "Famatech Radmin VPN Ethernet Adapter",
+                 "ifIndex": 55, "Status": "Up", "Virtual": True, "HardwareInterface": False},
+                {"Name": "Teredo", "InterfaceDescription": "Microsoft Teredo Tunneling Pseudo-Interface",
+                 "ifIndex": 11, "Status": "Up", "Virtual": True, "HardwareInterface": False},
+                {"Name": "Local Area Connection* 6", "InterfaceDescription": "WAN Miniport (IP)",
+                 "ifIndex": 16, "Status": "Up", "Virtual": True, "HardwareInterface": False},
+                {"Name": "Ethernet", "InterfaceDescription": "Realtek PCIe GbE Family Controller",
+                 "ifIndex": 8, "Status": "Up", "Virtual": False, "HardwareInterface": True},
+            ],
+            "configurations": [],
+            "default_routes": [{"InterfaceIndex": 8, "NextHop": "192.0.2.1",
+                                "RouteMetric": 0, "InterfaceMetric": 25}],
+            "interface_metrics": [],
+            "vpn_connections": [],
+        })
+        self.assertEqual(result["vpn"]["status"], "not_detected")
+        self.assertEqual(result["vpn"]["traffic_through_vpn"], "no")
+        self.assertEqual(result["ipv4_routing"]["default_route_analysis"]["selected_interface_index"], 8)
 
     def test_vpn_state_uses_likely_active_for_known_virtual_adapter(self):
         result = parse_network_snapshot({

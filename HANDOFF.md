@@ -19,7 +19,7 @@ This file is the continuity note for continuing work. The repository and committ
 
 ## Current stage
 
-**QUEST 004.1 — Correctness & Documentation.** Implementation changes are in the development branch. Owner verification is pending. Do not begin the next feature until the owner runs the expanded tests and checks the GUI report.
+**QUEST 004.1 — Correctness & Documentation.** Implementation changes are in the development branch. Owner verification is pending. Do not begin the next feature until the owner runs the expanded tests and checks the GUI report. Latest owner report exposed a false positive from an active Radmin overlay adapter; QUEST 004.1.1 corrects this and awaits re-test.
 
 ## Current implementation
 
@@ -38,9 +38,11 @@ This file is the continuity note for continuing work. The repository and committ
 
 ### VPN and IPv4 routing
 - VPN state values: `confirmed`, `likely_active`, `not_detected`, and `unknown`.
+- Radmin VPN/Famatech is an overlay LAN adapter and is not sufficient evidence of an Internet-routing VPN tunnel. It remains visible in the adapter list as a separate network indicator. Teredo and generic Windows WAN Miniports are not standalone VPN evidence.
 - `confirmed` means Windows returned an active VPN profile; it does not prove that route selection uses that profile.
 - A profile is correlated only to an existing adapter by a verified InterfaceIndex or exact profile-name/adapter-name/alias match.
 - If an active profile is not mapped, route-use correlation remains `unknown`.
+- If no Internet-VPN signal is detected and the selected route is known, route use is `no` (meaning no detected VPN interface is selected, not proof that no proxy/undetected tunnel exists).
 - Both per-user and all-user VPN profile queries must succeed before an empty result is treated as a complete profile inventory. A connected result from either query is enough to confirm an active profile.
 - IPv4 routing reports /0 table analysis, split /1 analysis, and Find-NetRoute for 1.1.1.1 separately.
 - Multiple /0 candidates are compared only when RouteMetric and InterfaceMetric are both present; their sum is used. Missing metrics and ties produce `unknown`.
@@ -78,7 +80,7 @@ Do not claim local verification until the owner provides command output. GitHub 
 
 ## Known limitations and deferred work
 
-- Third-party VPN detection is heuristic.
+- Third-party VPN detection is heuristic. Radmin VPN/Famatech is intentionally classified as a virtual overlay network, not an Internet VPN tunnel; verify this distinction with the owner before expanding detection markers.
 - The current Find-NetRoute destination is fixed at 1.1.1.1.
 - Collection is sequential in one PowerShell process; network changes during collection may produce a mixed-time snapshot.
 - Local HTTP/SOCKS proxy detection, DNS/WebRTC leak checks, IPv6 route selection, and external VPN egress verification are deferred.

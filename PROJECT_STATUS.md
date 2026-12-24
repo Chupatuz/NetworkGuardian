@@ -2,7 +2,7 @@
 
 **Project:** Network Guardian  
 **Date:** 2026-12-25  
-**Current stage:** QUEST 004.1 — Correctness & Documentation (implementation committed; owner verification pending)  
+**Current stage:** QUEST 004.1.1 — VPN false-positive correction (implementation committed; owner verification pending)  
 **Active development branch:** `dev/quest-001-diagnostic-core`  
 **Latest base before this work:** `e11b69581f316fff0fd7a7588c38fc14da153370`
 
@@ -24,6 +24,7 @@
 ### Network interfaces and VPN
 - Windows adapters, addresses, DNS, gateways, default routes, and IPv4 routes are collected and joined by interface index.
 - VPN state is independent from route selection: `confirmed`, `likely_active`, `not_detected`, or `unknown`.
+- Radmin VPN/Famatech overlay networking is displayed separately and does not by itself count as an Internet VPN tunnel; Teredo and generic WAN Miniports are also excluded as standalone VPN signals.
 - Active Windows VPN profiles are mapped only to an existing adapter by an explicit verified interface index or exact profile-name/alias match.
 - A connected Windows profile can remain `confirmed` while route use remains `unknown` if its adapter cannot be mapped.
 - VPN profile enumeration is considered complete only when both per-user and all-user queries succeed. A positive connected result from either query is still evidence of an active profile.

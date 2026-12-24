@@ -460,10 +460,16 @@ def _parse_network_snapshot_legacy(payload: Any) -> dict[str, Any]:
             "wintun", "wireguard", "tap-windows", "openvpn", "tailscale",
             "zerotier", "sing-box", "clash", "nordlynx", "protonvpn",
             "mullvad", "windscribe", "surfshark", "expressvpn", "ivpn",
-            "private internet access", "outline", "happ tunnel", "radmin vpn", "famatech",
+            "private internet access", "outline", "happ tunnel",
         ) if m in description.lower()]
         if re.search(r"\b(?:tun|tap)\b", description, flags=re.IGNORECASE):
             markers.append("TUN/TAP")
+        # Radmin VPN/Famatech provides an overlay LAN. Its adapter being Up
+        # does not by itself indicate an Internet-routing VPN tunnel.
+        overlay_markers = [
+            marker for marker in ("radmin vpn", "famatech")
+            if marker in description.lower()
+        ]
         likely = bool(markers) and (virtual or str(item.get("Status") or "").lower() == "up")
         if likely and str(item.get("Status") or "").lower() == "up":
             vpn_indexes.add(idx)
@@ -502,6 +508,10 @@ def _parse_network_snapshot_legacy(payload: Any) -> dict[str, Any]:
             "route_gateway": route["gateway"] if route else None,
             "vpn_likely": likely,
             "vpn_indicators": (["виртуальный адаптер"] if virtual else []) + [f"описание драйвера: {m}" for m in markers],
+            "network_indicators": (
+                ["Radmin VPN — виртуальная overlay-сеть; не считается интернет-VPN-туннелем"]
+                if overlay_markers else []
+            ),
         })
 
     active_vpn = []
