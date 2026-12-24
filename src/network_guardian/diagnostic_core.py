@@ -334,6 +334,16 @@ def _valid_addresses(value: Any, family: int) -> list[str]:
     return result
 
 
+
+def _valid_any_ip_addresses(value: Any) -> list[str]:
+    result = []
+    for family in (4, 6):
+        for address in _valid_addresses(value, family):
+            if address not in result:
+                result.append(address)
+    return result
+
+
 def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     """Normalize Windows adapter, IP configuration, route, and VPN data."""
     if not isinstance(payload, dict):
@@ -396,7 +406,7 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             for gateway in _items(config.get(field)):
                 if isinstance(gateway, dict) and gateway.get("NextHop"):
                     gateways.append(str(gateway["NextHop"]))
-        dns = _valid_addresses(config.get("DNSServer"), 4) + _valid_addresses(config.get("DNSServerIPv6"), 6)
+        dns = _valid_any_ip_addresses(config.get("DNSServer")) + _valid_any_ip_addresses(config.get("DNSServerIPv6"))
         adapters.append({
             "name": name, "description": description, "interface_index": idx,
             "status": str(item.get("Status") or "Unknown"),
