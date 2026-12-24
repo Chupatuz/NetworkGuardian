@@ -71,7 +71,7 @@
 
 ## Later improvements
 
-- [ ] Improve VPN/interface classification using explicit adapter metadata; do not infer VPN status from interface name alone.
+- [ ] Expand VPN driver coverage using owner-verified adapter descriptions without relying on interface names alone.
 - [ ] Persistent diagnostic history.
 - [ ] Continuous connection monitoring and notifications.
 - [ ] Reliable latency and packet-loss measurements with a documented method.
