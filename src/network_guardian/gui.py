@@ -318,7 +318,7 @@ class MainWindow(QMainWindow):
                 interface_lines.append("Сетевые адаптеры не обнаружены.")
             if interfaces.get("collection_warning"):
                 interface_lines.extend(["", "Предупреждение Windows: " + interfaces["collection_warning"]])
-        self.network_view.setPlainText("\\n".join(interface_lines))
+        self.network_view.setPlainText("\n".join(interface_lines))
         self.status_label.setText(f'Диагностика завершена: {report.get("target", "")}')
         self.expert_view.setPlainText(json.dumps(report, ensure_ascii=False, indent=2))
 
