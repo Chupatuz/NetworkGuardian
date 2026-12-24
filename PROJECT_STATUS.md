@@ -2,7 +2,7 @@
 
 **Project:** Network Guardian  
 **Date:** 2026-12-24  
-**Current stage:** QUEST 002 — DNS Diagnostics (implementation awaiting owner verification)  
+**Current stage:** QUEST 002 — DNS Diagnostics (implemented and verified)  
 **Active development branch:** `dev/quest-001-diagnostic-core`
 
 ## Implemented
@@ -28,7 +28,7 @@
 **Environment:** Windows 10 / Python 3.14.7  
 **Date:** 2026-12-24
 
-- Unit tests: **12/12 passed**.
+- Unit tests: **20/20 passed** (latest owner run, including DNS diagnostics).
 - Local IPv4: `192.168.0.10`.
 - Default gateway: `192.168.0.1`; gateway ICMP check succeeded.
 - External TCP to `1.1.1.1:443`: succeeded (4.31 ms in the reported run).
@@ -39,7 +39,7 @@
 - Route analysis: succeeded in parsing one hop, `172.66.147.243`, with **3 responses**.
 - Human-readable report: verified in this run.
 
-JSON mode was run successfully before this latest parser correction, but has **not yet been rechecked after the latest update**.
+The owner re-ran `python main.py --json` after the route parser update and DNS implementation. JSON output was valid.
 
 ## Measurement limits and interpretation
 
@@ -53,10 +53,18 @@ JSON mode was run successfully before this latest parser correction, but has **n
 - No conclusion about censorship or blocking is made from one failed check.
 - Different DNS resolvers may return different IP addresses because of CDNs and geographic distribution; a difference alone is not proof of a fault.
 
-## QUEST 002 implementation status
+## Latest DNS verification — owner run, 2026-12-24
 
-The DNS diagnostics implementation has been committed to `dev/quest-001-diagnostic-core`. Unit tests were added for Windows DNS configuration parsing, system resolver NXDOMAIN/temporary failures, direct UDP DNS success/NXDOMAIN/timeout, and differing answers. These tests have **not yet been run locally** after the implementation. Live DNS results and Windows PowerShell behavior still require owner verification.
+- Unit tests: **20/20 passed**.
+- Windows DNS configuration discovery succeeded. The report listed DNS settings for interfaces `happ-xray` and `Ethernet 6`.
+- System resolver for `example.com`: succeeded and returned two IPv4 addresses.
+- Independent Cloudflare resolver `1.1.1.1` over UDP/53: succeeded and returned the same two IPv4 addresses.
+- DNS comparison: `same`; no discrepancy observed in this test.
+- DNS configuration discovery took approximately 1431 ms; independent UDP query took approximately 0.9 ms in this run.
+- Other live checks: external TCP succeeded; stability sample 5/5; HTTPS TLSv1.3; HTTP 200; route parser found one responding hop with three responses.
+- Gateway ping did not receive a reply. This alone is not evidence of gateway failure.
 
+The owner-provided output confirms QUEST 002's current IPv4 DNS path on this Windows environment. It does not establish that every interface's DNS server was used for the system lookup, nor does it test IPv6, UDP/53 blocking, or offline behavior.
 ## Not implemented yet
 
 - Windows graphical interface and ordinary-user / expert modes.
@@ -66,11 +74,4 @@ The DNS diagnostics implementation has been committed to `dev/quest-001-diagnost
 
 ## Next action
 
-Start QUEST 002 — DNS Diagnostics:
-1. Identify DNS servers configured in Windows using a robust method.
-2. Test the Windows system resolver.
-3. Compare with an independent resolver (initially Cloudflare 1.1.1.1).
-4. Report timeouts and differences without treating different answers as proof of blocking.
-5. Add unit tests and verify behavior on the owner's Windows machine.
-
-Before moving on, re-run `python main.py --json` once after the latest route parser update.
+QUEST 002's IPv4 DNS implementation and owner verification are complete. Before release review, add coverage for DNS SERVFAIL/REFUSED and malformed packets, test offline/direct-UDP-blocked conditions, and consider IPv6/AAAA support. Continue development on the existing branch; do not merge to `main` until review.
