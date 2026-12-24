@@ -244,7 +244,7 @@ class DiagnosticCoreTests(unittest.TestCase):
         }
         result = parse_network_snapshot(payload)
         self.assertEqual(result["vpn"]["status"], "not_detected")
-        self.assertEqual(result["vpn"]["traffic_through_vpn"], "unknown")
+        self.assertEqual(result["vpn"]["traffic_through_vpn"], "no")
 
     def test_windows_vpn_session_is_reported_without_claiming_route_usage(self):
         payload = {

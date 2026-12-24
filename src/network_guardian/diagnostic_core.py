@@ -771,6 +771,10 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
         # be the route in use; do not turn a missing correlation into "no".
         if has_unmapped_active_profiles:
             return "unknown"
+        if vpn_status == "not_detected":
+            # No detected Internet-VPN interface is selected. This is not a
+            # claim that no proxy or unrecognized tunnel exists.
+            return "no"
         return "no" if vpn_indexes else "unknown"
 
     find_traffic = classify_route_vpn_use(find_route["interface_index"])
