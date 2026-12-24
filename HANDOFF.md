@@ -56,7 +56,7 @@ A second root file with byte-identical content was removed. Keep README, PROJECT
 
 ## Owner verification
 
-The original 20-test suite passed on the owner's Windows machine before QUEST 003/004 changes. The expanded suite has not yet been run by the owner.
+The original 20-test suite passed on the owner's Windows machine before QUEST 003/004 changes. GitHub Actions on Windows Server 2025 / Python 3.14.11 then passed compilation and all **47/47 unit tests** for commit `6989fc1`. The owner still needs to run the expanded suite on the actual Windows 10 machine and inspect the live VPN/route collection.
 
 Run from the project root:
 

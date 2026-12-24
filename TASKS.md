@@ -115,5 +115,6 @@ Deferred: HTTP/SOCKS proxy discovery, DNS/WebRTC leak checks, IPv6 route analysi
 - [x] Align README, project status, handoff, and master specification with actual implementation and known limitations.
 - [x] Remove the byte-identical duplicate master-spec file while retaining one canonical document.
 - [x] Add Windows CI for compile checks and the unit suite.
+- [x] GitHub Actions on Windows Server 2025 / Python 3.14.11: compile check passed; 47/47 unit tests passed (2026-12-24).
 - [ ] Run the expanded unit suite on the owner's Windows 10 installation.
 - [ ] Inspect the GUI report and real PowerShell collection on the owner's machine.

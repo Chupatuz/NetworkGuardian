@@ -37,12 +37,13 @@
 - The implementation does not rely on `EffectiveMetric` shown by PowerShell formatting: it is not guaranteed to be a property of the underlying `MSFT_NetRoute` CIM object.
 - Find-NetRoute is a separate Windows decision for 1.1.1.1 and does not prove all destinations use the same interface or prove successful VPN egress.
 
-## Owner verification
+## Verification
 
-**Environment:** Windows 10 / Python 3.14.7.
+**Owner environment:** Windows 10 / Python 3.14.7.
 
 - The original 20-test suite passed on the owner's machine before QUEST 003/004 changes.
-- The expanded suite has not yet been run by the owner.
+- GitHub Actions on Windows Server 2025 / Python 3.14.11: `compileall` passed and **47/47 unit tests passed** for commit `6989fc1` (2026-12-24).
+- The owner still needs to run the expanded suite locally and inspect the actual Windows VPN/route collection and GUI report.
 - The owner previously reported successful TCP, DNS, TLS 1.3, and HTTP 200 in a live diagnostic run.
 - Gateway ping did not receive a reply in that run; this alone is not evidence of gateway failure.
 - No local IP addresses or private interface identifiers are stored in public project documentation.
