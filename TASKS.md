@@ -50,9 +50,9 @@
 - [x] Install GUI dependency with `python -m pip install -r requirements.txt`.
 - [x] Launch with `python gui.py` on Windows; owner reported that the window opened.
 - [ ] Run diagnostics from the GUI and confirm the window remains responsive.
-- [ ] Confirm the interface/VPN tab and expert report show the actual adapter data.
+- [x] Confirm the interface/VPN tab and expert report show actual adapter data in the two reports supplied on 2026-12-25.
 - [x] Run the original unit suite: 20/20 passed before QUEST 003 changes.
-- [ ] Re-run the expanded unit suite after QUEST 003 changes.
+- [ ] Re-run the expanded unit suite after QUEST 003/004 changes.
 - [ ] Review GUI layout at the owner's Windows display scaling.
 
 ## QUEST 003 — Network Interface & VPN Detection
@@ -70,22 +70,11 @@
 - [x] Separate VPN connection state from whether the selected default route uses a detected VPN adapter.
 - [x] Add a dedicated «Сеть и VPN» GUI tab.
 - [x] Add parser and collection tests for VPN adapters, false positives, active Windows VPN profiles, partial data, and missing/incomparable route metrics.
-- [ ] Verify the corrective pass on the owner's Windows machine: IP/DNS should populate, Russian names should render correctly, and the tunnel should be classified as likely VPN.
-- [ ] Verify on the owner's Windows machine that /0 selection agrees with the actual route/interface metrics; when a required metric is null, multiple candidates must remain unknown.
-- [ ] Re-run all unit tests and confirm GUI responsiveness during a complete diagnostic run.
+- [x] Verify that the GUI report displays the owner's live adapter data and Cyrillic labels in the supplied reports.
+- [ ] Run the expanded unit suite on the owner's Windows machine.
+- [ ] Confirm the GUI remains responsive during a complete diagnostic run.
 
-## Later improvements
-
-- [ ] Expand VPN driver coverage using owner-verified adapter descriptions without relying on interface names alone.
-- [ ] Persistent diagnostic history.
-- [ ] Continuous connection monitoring and notifications.
-- [ ] Reliable latency and packet-loss measurements with a documented method.
-- [ ] Access analysis based on multiple independent signals.
-- [ ] Expand testing across different Windows network configurations.
-- [ ] Package a public MVP installer.
-
-
-## QUEST 004 — VPN State & IPv4 Route Analysis (first-version scope)
+## QUEST 004 — VPN State & IPv4 Route Analysis
 
 - [x] Separate VPN state from route-use analysis.
 - [x] Define `confirmed`, `likely_active`, `not_detected`, and `unknown` outcomes with evidence source.
@@ -95,16 +84,16 @@
 - [x] Report `/0`, split `/1` pair, and destination-specific `Find-NetRoute` independently.
 - [x] Prefer longest-prefix match for a complete `/1` pair; report ties/incomplete metrics as unknown.
 - [x] Add deterministic fixture tests for no VPN, Windows VPN, third-party tunnel, Ethernet default route, split `/1`, and ambiguous metrics.
-- [ ] Owner verification on Windows 10: run expanded unit tests and inspect GUI report.
-- [ ] Confirm `Find-NetRoute` collection output on the owner's Windows build.
-- [ ] Confirm that both per-user and all-user VPN profile queries work on the owner's Windows installation.
-
-Deferred: HTTP/SOCKS proxy discovery, DNS/WebRTC leak checks, IPv6 route analysis, and external VPN egress verification.
-
+- [x] Receive and review owner's live VPN-on and VPN-off reports (2026-12-25).
+- [x] Confirm Find-NetRoute selects the Happ Tunnel interface for 1.1.1.1 in the VPN-on report.
+- [x] Confirm both /0 analysis and Find-NetRoute select Ethernet in the VPN-off report.
+- [ ] Investigate missing InterfaceMetric for the Happ /0 route; preserve `unknown` until the metric is reliably available.
+- [ ] Run the expanded unit suite on the owner's Windows 10 installation.
+- [ ] Confirm GUI responsiveness during a complete diagnostic run.
 
 ## QUEST 004.1 — Correctness & Documentation
 
-**Status: IMPLEMENTED IN DEVELOPMENT BRANCH; owner verification pending.**
+**Status: IMPLEMENTED IN DEVELOPMENT BRANCH; owner verification partially complete.**
 
 - [x] Remove reliance on the formatted `EffectiveMetric` display field; compare only real route and interface metrics when both exist.
 - [x] Keep missing route metrics as missing rather than substituting a sentinel value.
@@ -115,15 +104,29 @@ Deferred: HTTP/SOCKS proxy discovery, DNS/WebRTC leak checks, IPv6 route analysi
 - [x] Align README, project status, handoff, and master specification with actual implementation and known limitations.
 - [x] Remove the byte-identical duplicate master-spec file while retaining one canonical document.
 - [x] Add Windows CI for compile checks and the unit suite.
-- [x] GitHub Actions on Windows Server 2025 / Python 3.14.11: compile check passed; live PowerShell collector smoke-test returned `ok` (6 adapters); 47/47 unit tests passed for the previous baseline (2026-12-24).
+- [x] GitHub Actions for commit `cac6a31`: compile check, live Windows PowerShell collector smoke-test, and **48/48 unit tests passed** (2026-12-24).
 
 ### QUEST 004.1.1 — False-positive VPN classification
+
 - [x] Exclude Radmin VPN/Famatech overlay adapters from internet-tunnel detection.
 - [x] Keep Radmin visible as a separate virtual overlay network indicator in the GUI.
 - [x] Ensure Teredo and generic WAN Miniports do not independently trigger VPN status.
 - [x] When no internet-VPN signal is detected and route selection is known, report route-through-detected-VPN as `no`.
 - [x] Add regression coverage for Radmin-only and mixed Radmin/Teredo/WAN Miniport/Ethernet snapshots.
 - [x] GitHub Actions for commit `cac6a31`: compile check, live Windows PowerShell collector smoke-test, and **48/48 unit tests passed** (2026-12-24).
-- [ ] Owner re-test with Radmin enabled and internet VPN disabled, then with Happ/Xray TUN enabled.
-- [ ] Run the expanded unit suite on the owner's Windows 10 installation.
-- [ ] Inspect the GUI report and real PowerShell collection on the owner's machine.
+- [x] Owner supplied a VPN-on report: Happ Tunnel detected as `likely_active`; Find-NetRoute for 1.1.1.1 selects its interface.
+- [x] Owner supplied a VPN-off report: VPN `not_detected`; both route checks select Ethernet.
+- [x] Radmin remains classified as overlay networking in both owner reports and does not trigger Internet VPN detection.
+- [ ] Owner runs the expanded unit suite on Windows 10.
+- [ ] Owner verifies GUI responsiveness during a full diagnostic run.
+
+## Next gate — before QUEST 005
+
+- [ ] Investigate why Windows returns no InterfaceMetric for the Happ tunnel interface in the VPN-on snapshot; do not infer or fabricate a value.
+- [ ] Decide whether the collector can obtain a reliable metric from another authoritative Windows query or whether this route must remain `unknown`.
+- [ ] Run `python -m compileall -q src tests` locally.
+- [ ] Run `python -m unittest discover -s tests -v` locally and provide the complete result.
+- [ ] Confirm the two live reports remain consistent after the final corrective changes.
+- [ ] Only after these checks, begin QUEST 005 (destination-specific route analysis).
+
+Deferred: HTTP/SOCKS proxy discovery, DNS/WebRTC leak checks, IPv6 route analysis, and external VPN egress verification.
