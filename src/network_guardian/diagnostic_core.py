@@ -8,6 +8,8 @@ import re
 import socket
 import ssl
 import statistics
+import struct
+import secrets
 import subprocess
 import time
 from datetime import datetime, timezone
@@ -240,16 +242,224 @@ def check_route(hostname: str, max_hops: int = 8) -> dict[str, Any]:
     }
 
 
-def check_dns(hostname: str) -> dict[str, Any]:
-    addresses = sorted(
-        {
-            item[4][0]
-            for item in socket.getaddrinfo(hostname, None, family=socket.AF_INET)
-        }
+def get_configured_dns_servers() -> dict[str, Any]:
+    """Read configured IPv4 DNS servers per Windows network interface."""
+    command = (
+        "$items = Get-DnsClientServerAddress -AddressFamily IPv4 | "
+        "Where-Object { $_.ServerAddresses.Count -gt 0 } | "
+        "Select-Object InterfaceAlias, ServerAddresses; "
+        "ConvertTo-Json -InputObject @($items) -Compress"
     )
+    try:
+        completed = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {"status": "timeout", "servers": [], "message": "Получение DNS-настроек Windows превысило время ожидания."}
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"status": "error", "servers": [], "message": f"Не удалось получить DNS-настройки Windows: {exc}"}
+
+    if completed.returncode != 0:
+        detail = completed.stderr.strip()
+        return {
+            "status": "error",
+            "servers": [],
+            "message": detail or "Windows не смогла вернуть список DNS-серверов.",
+        }
+    try:
+        payload = json.loads(completed.stdout or "[]")
+    except json.JSONDecodeError:
+        return {"status": "error", "servers": [], "message": "Не удалось разобрать ответ PowerShell с DNS-настройками."}
+
+    if isinstance(payload, dict):
+        payload = [payload]
+    servers: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in payload if isinstance(payload, list) else []:
+        if not isinstance(item, dict):
+            continue
+        addresses = item.get("ServerAddresses", [])
+        if isinstance(addresses, str):
+            addresses = [addresses]
+        clean_addresses = []
+        for address in addresses if isinstance(addresses, list) else []:
+            try:
+                parsed = str(address).strip()
+                socket.inet_pton(socket.AF_INET, parsed)
+            except (OSError, TypeError):
+                continue
+            if parsed not in seen:
+                seen.add(parsed)
+                clean_addresses.append(parsed)
+        if clean_addresses:
+            servers.append({
+                "interface": str(item.get("InterfaceAlias", "unknown")),
+                "addresses": clean_addresses,
+            })
+    return {
+        "status": "ok" if servers else "not_configured",
+        "servers": servers,
+        "message": "Настроенные IPv4 DNS-серверы получены." if servers else "IPv4 DNS-серверы не найдены.",
+    }
+
+
+def _skip_dns_name(packet: bytes, offset: int) -> int:
+    """Advance over a DNS name, including a compressed-name pointer."""
+    while offset < len(packet):
+        length = packet[offset]
+        if length & 0xC0 == 0xC0:
+            if offset + 1 >= len(packet):
+                raise ValueError("Оборванный указатель DNS-имени.")
+            return offset + 2
+        if length & 0xC0:
+            raise ValueError("Некорректная метка DNS-имени.")
+        offset += 1
+        if length == 0:
+            return offset
+        offset += length
+    raise ValueError("DNS-имя выходит за границы ответа.")
+
+
+def _build_dns_a_query(hostname: str, transaction_id: int) -> bytes:
+    name = hostname.rstrip(".")
+    if not name or len(name) > 253:
+        raise ValueError("Некорректное доменное имя.")
+    labels = name.split(".")
+    encoded = bytearray()
+    for label in labels:
+        raw = label.encode("idna")
+        if not raw or len(raw) > 63:
+            raise ValueError("Некорректная метка доменного имени.")
+        encoded.append(len(raw))
+        encoded.extend(raw)
+    encoded.append(0)
+    return (
+        struct.pack("!HHHHHH", transaction_id, 0x0100, 1, 0, 0, 0)
+        + bytes(encoded)
+        + struct.pack("!HH", 1, 1)
+    )
+
+
+def check_dns_over_udp(
+    hostname: str, server: str = "1.1.1.1", timeout: float = TIMEOUT_SECONDS
+) -> dict[str, Any]:
+    """Query an independent DNS resolver directly over UDP (A/IN record)."""
+    transaction_id = secrets.randbelow(65536)
+    try:
+        query = _build_dns_a_query(hostname, transaction_id)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(timeout)
+            sock.sendto(query, (server, 53))
+            packet, _ = sock.recvfrom(4096)
+    except socket.timeout:
+        return {"status": "timeout", "server": server, "addresses": [], "message": "DNS-сервер не ответил до истечения времени ожидания."}
+    except (OSError, ValueError, UnicodeError) as exc:
+        status = "connection_error" if isinstance(exc, OSError) else "error"
+        return {"status": status, "server": server, "addresses": [], "message": f"Не удалось выполнить независимый DNS-запрос: {exc}"}
+
+    try:
+        if len(packet) < 12:
+            raise ValueError("Слишком короткий DNS-ответ.")
+        response_id, flags, questions, answers, _, _ = struct.unpack("!HHHHHH", packet[:12])
+        if response_id != transaction_id or not (flags & 0x8000):
+            raise ValueError("DNS-ответ не соответствует отправленному запросу.")
+        rcode = flags & 0x000F
+        if rcode == 3:
+            return {"status": "nxdomain", "server": server, "addresses": [], "message": "DNS-сервер сообщил, что доменное имя не существует (NXDOMAIN)."}
+        if rcode != 0:
+            labels = {2: "SERVFAIL", 5: "REFUSED"}
+            return {
+                "status": "error",
+                "server": server,
+                "rcode": rcode,
+                "message": f"DNS-сервер вернул код {labels.get(rcode, str(rcode))}.",
+                "addresses": [],
+            }
+        offset = 12
+        for _ in range(questions):
+            offset = _skip_dns_name(packet, offset)
+            if offset + 4 > len(packet):
+                raise ValueError("Оборванная секция вопросов DNS.")
+            offset += 4
+        addresses: set[str] = set()
+        for _ in range(answers):
+            offset = _skip_dns_name(packet, offset)
+            if offset + 10 > len(packet):
+                raise ValueError("Оборванная запись DNS.")
+            record_type, record_class, _, data_length = struct.unpack("!HHIH", packet[offset:offset + 10])
+            offset += 10
+            if offset + data_length > len(packet):
+                raise ValueError("Данные DNS-записи выходят за границы ответа.")
+            data = packet[offset:offset + data_length]
+            offset += data_length
+            if record_type == 1 and record_class == 1 and data_length == 4:
+                addresses.add(socket.inet_ntop(socket.AF_INET, data))
+        result_addresses = sorted(addresses)
+        return {
+            "status": "ok" if result_addresses else "no_records",
+            "server": server,
+            "addresses": result_addresses,
+            "message": "Независимый DNS-сервер вернул IPv4-адреса." if result_addresses else "Ответ получен, но IPv4 A-записи отсутствуют.",
+        }
+    except (ValueError, struct.error, OSError) as exc:
+        return {"status": "error", "server": server, "addresses": [], "message": f"Некорректный DNS-ответ: {exc}"}
+
+
+def compare_dns_results(system_result: dict[str, Any], independent_result: dict[str, Any]) -> dict[str, Any]:
+    """Compare DNS answers without treating CDN address differences as a fault."""
+    if system_result.get("status") == "ok" and independent_result.get("status") == "ok":
+        system_addresses = sorted(set(system_result.get("addresses", [])))
+        independent_addresses = sorted(set(independent_result.get("addresses", [])))
+        same = system_addresses == independent_addresses
+        return {
+            "status": "same" if same else "different",
+            "same_addresses": same,
+            "message": (
+                "Оба DNS-резолвера вернули одинаковые IPv4-адреса."
+                if same
+                else "DNS-резолверы вернули разные адреса. Это может быть нормальным из-за CDN и географической маршрутизации."
+            ),
+        }
+    return {
+        "status": "incomplete",
+        "same_addresses": None,
+        "message": "Сравнение неполное: один или оба DNS-запроса не завершились успешно.",
+    }
+
+
+def check_dns(hostname: str) -> dict[str, Any]:
+    """Resolve through the Windows system resolver and classify common failures."""
+    try:
+        addresses = sorted(
+            {
+                item[4][0]
+                for item in socket.getaddrinfo(hostname, None, family=socket.AF_INET)
+            }
+        )
+    except socket.gaierror as exc:
+        if exc.errno in {getattr(socket, "EAI_NONAME", None), 11001}:
+            status = "nxdomain"
+            message = "Системный DNS не нашёл такое доменное имя (возможен NXDOMAIN)."
+        elif exc.errno == getattr(socket, "EAI_AGAIN", object()):
+            status = "timeout"
+            message = "Системный DNS временно не смог выполнить запрос."
+        else:
+            status = "error"
+            message = f"Ошибка системного DNS: {exc}"
+        return {"status": status, "addresses": [], "message": message}
+    except (socket.timeout, TimeoutError):
+        return {"status": "timeout", "addresses": [], "message": "Истекло время ожидания системного DNS-запроса."}
+    except OSError as exc:
+        return {"status": "connection_error", "addresses": [], "message": f"Ошибка системного сетевого запроса DNS: {exc}"}
     if not addresses:
-        return {"status": "error", "message": "DNS не вернул IPv4-адреса."}
-    return {"status": "ok", "addresses": addresses}
+        return {"status": "no_records", "addresses": [], "message": "Системный DNS не вернул IPv4-адреса."}
+    return {"status": "ok", "addresses": addresses, "message": "Системный DNS вернул IPv4-адреса."}
 
 
 def check_https(hostname: str) -> dict[str, Any]:
@@ -306,6 +516,13 @@ def run_diagnostics(target: str = DEFAULT_TARGET) -> dict[str, Any]:
 
     dns, elapsed = _timed_check(lambda: check_dns(target))
     dns["duration_ms"] = elapsed
+    configured_dns, configured_elapsed = _timed_check(get_configured_dns_servers)
+    configured_dns["duration_ms"] = configured_elapsed
+    independent_dns, independent_elapsed = _timed_check(lambda: check_dns_over_udp(target))
+    independent_dns["duration_ms"] = independent_elapsed
+    dns["configured_servers"] = configured_dns
+    dns["independent_resolver"] = independent_dns
+    dns["comparison"] = compare_dns_results(dns, independent_dns)
     checks["dns"] = dns
 
     https, elapsed = _timed_check(lambda: check_https(target))
