@@ -23,26 +23,27 @@
 - [x] Verify route output on Windows — one hop parsed, three responses.
 
 ### Remaining verification
-- [ ] Re-run `python main.py --json` after the latest route parser correction.
+- [x] Re-run `python main.py --json` after the latest route parser correction (owner verified 2026-12-24).
 - [ ] Test behavior when internet access is unavailable.
 - [ ] Add further timeout and failure scenario tests.
 - [ ] Review and merge the completed quest into `main` only after review.
 
 ## QUEST 002 — DNS Diagnostics
 
-### Implemented in development branch; awaiting owner verification
+### Implemented and verified on owner's Windows 10 / Python 3.14.7 (2026-12-24)
 - [x] Identify configured IPv4 DNS servers per Windows interface using PowerShell `Get-DnsClientServerAddress`.
 - [x] Test DNS resolution through the Windows system resolver and classify common name/temporary/network errors.
 - [x] Send a direct UDP A-record query to Cloudflare `1.1.1.1:53` using only the Python standard library.
 - [x] Parse DNS response IDs, response flags, NXDOMAIN, A records, and malformed responses.
 - [x] Compare system and independent resolver answers without treating CDN/geographic differences as faults.
 - [x] Add unit tests for resolver configuration parsing, system DNS failures, independent DNS success/NXDOMAIN/timeout, and answer differences.
-- [ ] Run unit tests on the owner's Windows machine.
-- [ ] Verify live DNS diagnostics and inspect JSON output on the owner's Windows machine.
+- [x] Run unit tests on the owner's Windows machine — **20/20 passed**.
+- [x] Verify live DNS diagnostics and inspect JSON output on the owner's Windows machine — system DNS and Cloudflare both returned the same two IPv4 addresses.
 
 ### Remaining work
 - [ ] Consider IPv6 DNS server discovery and AAAA queries.
 - [ ] Add explicit DNS SERVFAIL/refused and malformed-packet tests.
+- [ ] Test DNS behavior when direct UDP/53 is blocked or internet access is unavailable.
 
 ## Later improvements
 
