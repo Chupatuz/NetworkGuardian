@@ -388,7 +388,7 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
         markers = [m for m in ("wintun", "wireguard", "tap-windows", "openvpn", "tunnel", "tailscale", "zerotier", "sing-box", "clash")
                    if m in description.lower()]
         likely = virtual and bool(markers)
-        if likely:
+        if likely and str(item.get("Status") or "").lower() == "up":
             vpn_indexes.add(idx)
         route = routes.get(idx)
         gateways = []
@@ -437,6 +437,11 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
 
     default_routes = sorted(routes.values(), key=lambda r: r["effective_metric"])
     primary_default_route = default_routes[0] if default_routes else None
+    for adapter in adapters:
+        adapter["is_primary_default_route"] = bool(
+            primary_default_route
+            and adapter["interface_index"] == primary_default_route["interface_index"]
+        )
     if primary_default_route and primary_default_route["interface_index"] in vpn_indexes:
         traffic = "yes"
     elif primary_default_route and vpn_indexes:
