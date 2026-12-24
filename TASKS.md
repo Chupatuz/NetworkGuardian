@@ -30,6 +30,8 @@
 
 ## QUEST 002 — DNS Diagnostics
 
+<escape>**Status: COMPLETE — implemented, tested, and verified on owner's Windows 10 / Python 3.14.7 (2026-12-24).**</escape>
+
 ### Implemented and verified on owner's Windows 10 / Python 3.14.7 (2026-12-24)
 - [x] Identify configured IPv4 DNS servers per Windows interface using PowerShell `Get-DnsClientServerAddress`.
 - [x] Test DNS resolution through the Windows system resolver and classify common name/temporary/network errors.
@@ -40,10 +42,18 @@
 - [x] Run unit tests on the owner's Windows machine — **20/20 passed**.
 - [x] Verify live DNS diagnostics and inspect JSON output on the owner's Windows machine — system DNS and Cloudflare both returned the same two IPv4 addresses.
 
-### Remaining work
+### Deferred hardening (can be handled in the Testing stage)
 - [ ] Consider IPv6 DNS server discovery and AAAA queries.
 - [ ] Add explicit DNS SERVFAIL/refused and malformed-packet tests.
 - [ ] Test DNS behavior when direct UDP/53 is blocked or internet access is unavailable.
+
+## NEXT — Stage 2: Windows Interface
+
+- [ ] Choose GUI toolkit and document the dependency decision.
+- [ ] Create a main window without changing the diagnostic core's public behavior.
+- [ ] Add a Run Diagnostics action and display progress/results.
+- [ ] Present ordinary-user results clearly; keep raw details available in an expert view.
+- [ ] Preserve the existing CLI and JSON output.
 
 ## Later improvements
 
