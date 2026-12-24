@@ -2,9 +2,9 @@
 
 **Project:** Network Guardian  
 **Date:** 2026-12-25  
-**Current stage:** QUEST 004.1.1 — VPN false-positive correction (implementation committed; CI passed; owner verification pending)  
+**Current stage:** QUEST 004.1.1 — VPN false-positive correction (implementation committed; two owner live reports received; expanded local test suite still pending)  
 **Active development branch:** `dev/quest-001-diagnostic-core`  
-**Latest base before this work:** `e11b69581f316fff0fd7a7588c38fc14da153370`
+**Latest verified development baseline:** `e11b69581f316fff0fd7a7588c38fc14da153370` (the branch is 12 commits ahead of this baseline; see branch history)
 
 ## Implemented
 
@@ -35,19 +35,47 @@
 - Multiple /0 routes are compared only when both `RouteMetric` and `InterfaceMetric` are present for every candidate.
 - Effective metric is calculated as their sum; missing values are not replaced with zero or a sentinel.
 - A tie or incomplete metrics yields `unknown`.
-- The implementation does not rely on `EffectiveMetric` shown by PowerShell formatting: it is not guaranteed to be a property of the underlying `MSFT_NetRoute` CIM object.
+- The implementation does not rely on the formatted `EffectiveMetric` display field as a guaranteed property of the underlying `MSFT_NetRoute` CIM object.
 - Find-NetRoute is a separate Windows decision for 1.1.1.1 and does not prove all destinations use the same interface or prove successful VPN egress.
 
-## Verification
+## Owner live verification — 2026-12-25
 
-**Owner environment:** Windows 10 / Python 3.14.7.
+The owner supplied two complete «Сеть и VPN» reports from the same Windows 10 machine: one with Happ/Xray TUN enabled and one with it disabled.
 
-- The original 20-test suite passed on the owner's machine before QUEST 003/004 changes.
-- GitHub Actions on Windows Server 2025 / Python 3.14.11: `compileall` passed, the live PowerShell collector smoke-test returned `status: ok` with 8 adapters, and **48/48 unit tests passed** for commit `cac6a31` (2026-12-24). The collector timeout is 20 seconds to tolerate cold Windows PowerShell/module startup.
-- The owner still needs to run the expanded suite locally and inspect the actual Windows VPN/route collection and GUI report.
-- The owner previously reported successful TCP, DNS, TLS 1.3, and HTTP 200 in a live diagnostic run.
-- Gateway ping did not receive a reply in that run; this alone is not evidence of gateway failure.
-- No local IP addresses or private interface identifiers are stored in public project documentation.
+### Report with VPN enabled
+- VPN state: `likely_active`, confidence `medium`; active virtual adapter with a recognized tunnel-driver description was detected.
+- The adapter list includes an Up Happ Tunnel adapter with IPv4 address and tunnel DNS configured.
+- The /0 table analysis returns `unknown`, because the Happ default-route candidate has RouteMetric 0 but no InterfaceMetric; the candidates therefore cannot be compared safely.
+- Destination-specific `Find-NetRoute` for 1.1.1.1 returns `yes` and interface index 39, matching the Happ Tunnel adapter in that report.
+- Radmin remains separately identified as an overlay network and is not classified as an Internet VPN.
+- The hidemy.name OpenVPN adapter is Disconnected and does not cause the active VPN classification.
+
+**Interpretation:** Windows selects the Happ interface for the specific destination 1.1.1.1 according to Find-NetRoute. This is strong evidence of destination-specific routing through the tunnel, but it does not prove successful external proxy/VPN egress or that every destination uses the tunnel. The general /0 selection remains unknown due to incomplete metrics.
+
+### Report with VPN disabled
+- VPN state: `not_detected`, confidence `limited`.
+- The /0 route analysis selects Ethernet interface index 8.
+- Find-NetRoute for 1.1.1.1 also selects interface index 8.
+- Happ Tunnel is absent from the adapter list in this snapshot.
+- Radmin remains Up but is displayed only as an overlay network; it does not trigger VPN detection.
+- The hidemy.name OpenVPN adapter remains Disconnected.
+
+**Interpretation:** Both independent route checks agree on Ethernet when the Internet VPN is disabled. The VPN-state detector also distinguishes the two supplied snapshots as expected.
+
+### Remaining owner verification
+- [x] Supply one report with Happ/Xray TUN enabled.
+- [x] Supply one report with Happ/Xray TUN disabled.
+- [x] Confirm that Radmin does not independently trigger Internet VPN detection in either report.
+- [ ] Run `python -m compileall -q src tests` on the owner's Windows 10 installation.
+- [ ] Run the complete expanded unit suite on the owner's Windows 10 installation.
+- [ ] Verify the GUI remains responsive during a complete diagnostic run.
+- [ ] Investigate why the Happ interface metric is missing and whether the collector can obtain a reliable metric without fabricating a value. Until then, `unknown` for the general /0 selection is the correct conservative result.
+
+## CI verification boundary
+
+- GitHub Actions on Windows Server 2025 / Python 3.14.11 previously passed compilation, the live PowerShell collector smoke-test (`status: ok`, 8 adapters), and **48/48 unit tests** for commit `cac6a31` (2026-12-24).
+- This historical CI result is not a substitute for running the expanded suite on the owner's Windows 10 machine or for validating the owner's actual routing behavior.
+- Do not claim that the latest branch head has passed CI unless its exact workflow run is checked.
 
 ## Current limitations
 
@@ -59,7 +87,9 @@
 
 ## Next action
 
-Pull the development branch and run:
+The two owner-provided live reports have been recorded. Next, run the expanded test suite locally and investigate the missing Happ InterfaceMetric. Do not start QUEST 005 until these checks are complete.
+
+Run from the project root:
 
 ```bat
 cd /d E:\GitHub\NetworkGuardian
@@ -68,8 +98,6 @@ python -m unittest discover -s tests -v
 python gui.py
 ```
 
-Then inspect «Сеть и VPN» and provide the complete test output plus any unexpected GUI/PowerShell results. Do not start the next planned feature until this verification is complete.
-
 ## Verification boundary
 
-The GitHub CI workflow validates Python compilation and the unit suite on a clean Windows runner. It cannot verify the owner's actual adapters, VPN core, routing table, or local GUI behavior.
+GitHub CI validates code on a clean Windows runner. It cannot verify the owner's actual adapters, VPN core, routing table, or local GUI behavior. The two supplied reports are owner-provided live observations, not proof of successful external VPN egress.
