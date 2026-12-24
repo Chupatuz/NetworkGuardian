@@ -77,20 +77,17 @@ Key source and test files:
 
 ## Next task
 
-**QUEST 002 — hardening and edge-case coverage**
+**Stage 2 — Windows Interface**
 
-1. Add tests for DNS `SERVFAIL`, `REFUSED`, malformed packets, and invalid/truncated DNS responses.
-2. Test behavior when internet access is unavailable or direct UDP/53 is blocked.
-3. Consider IPv6 DNS server discovery and AAAA queries.
-4. Preserve careful interpretation: differing CDN/geographic answers are not proof of a fault.
-5. Keep changes on the development branch and do not merge to `main` before review.
+Start planning and implementing a Windows desktop interface around the existing diagnostic core. Do not rewrite the diagnostic core or break CLI/JSON compatibility.
 
-Owner's latest verification commands:
+Suggested first milestone:
+1. Choose and document the GUI toolkit/dependency.
+2. Create a main window with a clear Run Diagnostics action.
+3. Display a concise ordinary-user summary plus detailed expert results.
+4. Preserve the existing `python main.py` and `python main.py --json` workflows.
 
-```bat
-python -m unittest discover -s tests -v
-python main.py --json
-```
+Deferred Testing-stage items: DNS SERVFAIL/REFUSED and malformed-packet tests, IPv6/AAAA support, and offline/direct-UDP-blocked scenarios.
 ## Working rules
 
 - The owner is the product lead and runs/tests the program.
