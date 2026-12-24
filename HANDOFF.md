@@ -21,78 +21,77 @@ Network Guardian is a Windows network diagnostics application. Its first audienc
 - pip 26.2.1
 - Git 2.54.0.windows.1
 
-## Current verified state — 2026-12-24
+## Verified diagnostic-core state — 2026-12-24
 
-The owner ran the following on their Windows machine:
+The owner ran:
 
 ```bat
 python -m unittest discover -s tests -v
-python main.py
+python main.py --json
 ```
 
-Result: **20/20 unit tests passed** in the latest run, including the new DNS tests.
+Result: **20/20 unit tests passed**. JSON output was valid.
 
-Live diagnostic checks succeeded:
-- Local IPv4: `192.168.0.10`
-- Default gateway: `192.168.0.1`; ICMP check succeeded.
-- External TCP to `1.1.1.1:443`: succeeded.
-- Stability sample: 5/5 TCP attempts succeeded.
-- DNS for `example.com`: two IPv4 addresses returned.
-- HTTPS/TLS: TLSv1.3 succeeded.
-- HTTP: 200 OK.
-- Route parsing: one hop (`172.66.147.243`) with three responses was parsed from Windows `tracert` output.
+The live report confirmed successful external TCP, a 5/5 TCP stability sample, successful system DNS and independent Cloudflare DNS with matching IPv4 answers, TLS 1.3, and HTTP 200. The gateway did not reply to ICMP in the reported run; that does not prove a gateway fault.
 
-The owner also ran `python main.py --json` successfully after the route parser and DNS updates. JSON output was valid.
+The owner also reported two interfaces with configured DNS: a VPN/tunnel interface named `happ-xray` and an Ethernet interface. Treat these as local observations only. Do not write local IP addresses or private network identifiers into public repository documentation. The report does not prove which interface Windows used for its system DNS query.
 
 ## Current implementation
 
-- Local IPv4 and default gateway detection.
-- Gateway ICMP check.
-- External TCP connectivity check.
-- Five-attempt TCP connection stability sample.
-- System DNS resolution and common error classification.
-- Configured Windows IPv4 DNS server discovery per interface through PowerShell.
-- Independent DNS A-record query to Cloudflare `1.1.1.1` over UDP/53, with response validation and result classification.
-- System/independent DNS answer comparison; differing CDN answers are not treated as faults.
-- HTTPS/TLS handshake.
-- HTTP status check.
-- Bounded Windows `tracert` parsing, including Russian `мс` output.
+### Diagnostic core
+- `main.py` remains the CLI entry point.
+- `src/network_guardian/diagnostic_core.py` contains the existing diagnostic functions and `run_diagnostics(target)`.
+- System DNS and per-interface configured IPv4 DNS discovery.
+- Independent Cloudflare UDP/53 DNS A query and answer comparison.
+- External TCP, stability sample, HTTPS/TLS, HTTP, gateway ping, and bounded Windows `tracert`.
 - Human-readable and JSON report modes.
 
-QUEST 002 code and tests are committed to the development branch and were verified by the owner on Windows on 2026-12-24. The test suite passed **20/20**. Windows DNS configuration discovery succeeded; the system resolver and direct Cloudflare `1.1.1.1` UDP/53 query both returned the same two IPv4 addresses for `example.com`. The DNS comparison reported `same`. DNS configuration discovery took about 1431 ms; the independent query took about 0.9 ms. IPv6/AAAA, offline behavior, and networks blocking direct UDP/53 remain untested.
+### Windows GUI — initial implementation committed
+- `requirements.txt`: PySide6 dependency.
+- `gui.py`: desktop launcher.
+- `src/network_guardian/gui.py`: PySide6 main window, target input, background QThread worker, overview cards, and expert JSON tab.
+- The GUI displays configured DNS servers together with Windows interface names. This makes a VPN/tunnel adapter visible in the report but does not yet classify VPN state reliably.
+- The diagnostic core public interface and CLI/JSON entry point were not changed.
 
-Key source and test files:
-- `main.py`
-- `src/network_guardian/diagnostic_core.py`
-- `tests/test_diagnostic_core.py`
+## Owner verification still pending
+
+The GUI code has been committed to the development branch but has **not** been run on the owner's Windows machine yet. Ask the owner to run:
+
+```powershell
+cd /d E:\GitHub\NetworkGuardian
+python -m pip install -r requirements.txt
+python gui.py
+```
+
+Then run a diagnostic from the GUI, check that the window stays responsive, inspect the expert tab for the VPN/tunnel interface, and re-run:
+
+```powershell
+python -m unittest discover -s tests -v
+python main.py --json
+```
+
+Do not claim local GUI verification until the owner provides the output.
 
 ## Important interpretation limits
 
 - TCP setup timings are not ICMP latency or packet-loss measurements.
 - Five attempts are only a short sample.
 - One parsed route hop is not a complete route map.
-- Missing traceroute replies do not prove a network fault or blocking.
+- Missing traceroute replies do not prove a network fault.
 - Different DNS answers can be normal because of CDN/geographic routing.
+- Interface names and DNS settings alone do not prove VPN state or actual route selection.
 - Do not claim censorship, filtering, or a specific cause from one failed test.
 
 ## Next task
 
-**Stage 2 — Windows Interface**
+Complete Stage 2 verification on the owner's Windows machine. Fix any runtime or layout issues found. Then improve interface metadata and VPN classification using reliable Windows adapter properties, while keeping the diagnostic core and CLI/JSON compatibility.
 
-Start planning and implementing a Windows desktop interface around the existing diagnostic core. Do not rewrite the diagnostic core or break CLI/JSON compatibility.
+Deferred Testing-stage items: DNS SERVFAIL/REFUSED and malformed-packet tests, IPv6/AAAA support, offline behavior, and networks blocking direct UDP/53.
 
-Suggested first milestone:
-1. Choose and document the GUI toolkit/dependency.
-2. Create a main window with a clear Run Diagnostics action.
-3. Display a concise ordinary-user summary plus detailed expert results.
-4. Preserve the existing `python main.py` and `python main.py --json` workflows.
-
-Deferred Testing-stage items: DNS SERVFAIL/REFUSED and malformed-packet tests, IPv6/AAAA support, and offline/direct-UDP-blocked scenarios.
 ## Working rules
 
 - The owner is the product lead and runs/tests the program.
 - ChatGPT is the technical partner: architecture, code, tests, debugging, and explanations.
-- Claude is not required; do not block development on access to another AI.
 - Prefer small, testable changes and preserve existing files.
 - Do not claim local verification until the owner provides command output.
 - Update `PROJECT_STATUS.md`, `TASKS.md`, and this handoff after significant milestones.
