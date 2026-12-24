@@ -230,6 +230,7 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertEqual(result["vpn"]["traffic_through_vpn"], "yes")
         self.assertEqual(result["adapters"][0]["dns_servers"], ["10.8.0.1"])
         self.assertTrue(result["adapters"][0]["is_default_route"])
+        self.assertTrue(result["adapters"][0]["is_primary_default_route"])
 
     def test_adapter_name_alone_does_not_confirm_vpn(self):
         payload = {
