@@ -220,7 +220,7 @@ class DiagnosticCoreTests(unittest.TestCase):
             "configurations": [{
                 "InterfaceIndex": 42, "InterfaceAlias": "Tunnel adapter",
                 "IPv4Address": [{"IPAddress": "10.8.0.2"}],
-                "DNSServer": [{"ServerAddresses": ["10.8.0.1"]}],
+                "DNSServer": [{"ServerAddresses": ["10.8.0.1", "2001:db8::53"]}],
             }],
             "default_routes": [{"InterfaceIndex": 42, "NextHop": "0.0.0.0", "RouteMetric": 5}],
             "vpn_connections": [],
@@ -228,7 +228,7 @@ class DiagnosticCoreTests(unittest.TestCase):
         result = parse_network_snapshot(payload)
         self.assertEqual(result["vpn"]["status"], "likely")
         self.assertEqual(result["vpn"]["traffic_through_vpn"], "yes")
-        self.assertEqual(result["adapters"][0]["dns_servers"], ["10.8.0.1"])
+        self.assertEqual(result["adapters"][0]["dns_servers"], ["10.8.0.1", "2001:db8::53"])
         self.assertTrue(result["adapters"][0]["is_default_route"])
         self.assertTrue(result["adapters"][0]["is_primary_default_route"])
 
