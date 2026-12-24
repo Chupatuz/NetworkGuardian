@@ -31,7 +31,7 @@
 - IP addresses and DNS are collected independently by interface index using Get-NetIPAddress and Get-DnsClientServerAddress, avoiding dependence on nested Get-NetIPConfiguration serialization.
 - PowerShell redirected output explicitly uses UTF-8 so non-ASCII interface names are preserved.
 - Default-route selection is withheld when multiple candidate routes have no comparable effective metrics; on-link next hops are identified as such. Windows `EffectiveMetric` is read directly from `Get-NetRoute`, so a null `InterfaceMetric` does not discard an available effective metric.
-- Selected IPv4 default route uses Windows `Get-NetRoute.EffectiveMetric` when available. If absent, the parser falls back to route metric + interface metric only when both are known. A valid effective metric of zero is preserved. VPN connection state and selected default-route usage are reported separately.
+- QUEST 004 supersedes the earlier single-default-route metric inference: VPN state, `/0` analysis, split `/1` analysis, and destination-specific `Find-NetRoute` are now separate results.
 - Existing `python main.py` and `python main.py --json` entry points are unchanged.
 
 ## Latest owner verification of diagnostic core

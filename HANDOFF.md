@@ -86,7 +86,7 @@ Do not claim local GUI verification until the owner provides the output.
 - Missing traceroute replies do not prove a network fault.
 - Different DNS answers can be normal because of CDN/geographic routing.
 - VPN discovery is heuristic for third-party tunnel clients. «VPN не обнаружен» is not proof that no VPN or proxy is active.
-- Route-use reporting currently evaluates the IPv4 default route with the lowest comparable effective metric, not every destination and not IPv6. It is a route-table inference, not packet-level observation of each connection.
+- IPv4 route reporting now separates `/0` route-table analysis, split `/1` longest-prefix analysis, and destination-specific `Find-NetRoute` for `1.1.1.1`. It does not inspect every destination or IPv6 and is not packet-level proof of successful VPN egress.
 - Interface names and DNS settings alone do not prove VPN state or actual route selection.
 - Do not claim censorship, filtering, or a specific cause from one failed test.
 

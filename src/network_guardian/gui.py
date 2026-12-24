@@ -304,14 +304,9 @@ class MainWindow(QMainWindow):
             "",
             "ВЫБРАННЫЙ IPv4 МАРШРУТ",
             (
-                f"Интерфейс №{interfaces['primary_default_route'].get('interface_index')}; "
-                f"шлюз: {'напрямую (on-link)' if interfaces['primary_default_route'].get('gateway') == '0.0.0.0' else (interfaces['primary_default_route'].get('gateway') or 'не указан')}; "
-                f"эффективная метрика: {interfaces['primary_default_route'].get('effective_metric')}"
-                if interfaces.get("primary_default_route")
-                else (
-                    "Маршруты найдены, но их приоритет нельзя надёжно сравнить: отсутствуют эффективные метрики."
-                    if interfaces.get("default_routes") else "Маршрут по умолчанию не найден."
-                )
+                f"Интерфейс по анализу таблицы: №{interfaces.get('ipv4_routing', {}).get('default_route_analysis', {}).get('selected_interface_index')}"
+                if interfaces.get("ipv4_routing", {}).get("default_route_analysis", {}).get("status") == "selected"
+                else "Интерфейс по таблице маршрутов не определён однозначно."
             ),
             "",
             "СЕТЕВЫЕ ИНТЕРФЕЙСЫ",
