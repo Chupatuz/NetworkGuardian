@@ -299,13 +299,14 @@ class MainWindow(QMainWindow):
             "",
             "АНАЛИЗ ТАБЛИЦЫ МАРШРУТОВ IPv4",
             f"Маршрут /0: {interfaces.get('ipv4_routing', {}).get('default_route_analysis', {}).get('status', 'unknown')} — {interfaces.get('ipv4_routing', {}).get('default_route_analysis', {}).get('message', '')}",
+            f"Общий выбор IPv4: {interfaces.get('ipv4_routing', {}).get('ipv4_route_selection', {}).get('status', 'unknown')} — {interfaces.get('ipv4_routing', {}).get('ipv4_route_selection', {}).get('message', '')}",
             f"Split tunnel /1: {interfaces.get('ipv4_routing', {}).get('split_tunnel_analysis', {}).get('status', 'unknown')} — {interfaces.get('ipv4_routing', {}).get('split_tunnel_analysis', {}).get('message', '')}",
             f"Find-NetRoute для {interfaces.get('ipv4_routing', {}).get('find_net_route', {}).get('destination', '1.1.1.1')}: интерфейс №{interfaces.get('ipv4_routing', {}).get('find_net_route', {}).get('interface_index', 'не определён')}",
             "",
             "ВЫБРАННЫЙ IPv4 МАРШРУТ",
             (
-                f"Интерфейс по анализу таблицы: №{interfaces.get('ipv4_routing', {}).get('default_route_analysis', {}).get('selected_interface_index')}"
-                if interfaces.get("ipv4_routing", {}).get("default_route_analysis", {}).get("status") == "selected"
+                f"Интерфейс по анализу таблицы: №{interfaces.get('ipv4_routing', {}).get('ipv4_route_selection', {}).get('selected_interface_index')}"
+                if interfaces.get("ipv4_routing", {}).get("ipv4_route_selection", {}).get("status") == "selected"
                 else "Интерфейс по таблице маршрутов не определён однозначно."
             ),
             "",

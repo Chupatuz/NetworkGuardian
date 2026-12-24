@@ -673,13 +673,7 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
         ),
     }
 
-    if split_complete:
-        default_analysis = {
-            "status": "selected" if split_index is not None else "unknown",
-            "selected_interface_index": split_index, "method": "longest_prefix_match",
-            "message": split_analysis["message"],
-        }
-    elif not default_routes:
+    if not default_routes:
         default_analysis = {
             "status": "not_found", "selected_interface_index": None,
             "method": "route_table", "message": "IPv4 default route not found.",
@@ -718,6 +712,17 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             ],
         }
 
+    # Combined IPv4 route choice honours longest-prefix match, while /0 remains separately visible.
+    if split_complete:
+        ipv4_selection = {
+            "status": "selected" if split_index is not None else "unknown",
+            "selected_interface_index": split_index,
+            "method": "longest_prefix_match",
+            "message": split_analysis["message"],
+        }
+    else:
+        ipv4_selection = dict(default_analysis)
+
     raw_find = payload.get("find_net_route")
     if isinstance(raw_find, dict):
         find_index = _optional_int(raw_find.get("InterfaceIndex"))
@@ -746,8 +751,8 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
         else "unknown"
     )
     find_route["traffic_through_detected_vpn"] = find_traffic
-    if default_analysis.get("status") == "selected" and vpn_indexes:
-        table_traffic = "yes" if default_analysis["selected_interface_index"] in vpn_indexes else "no"
+    if ipv4_selection.get("status") == "selected" and vpn_indexes:
+        table_traffic = "yes" if ipv4_selection["selected_interface_index"] in vpn_indexes else "no"
     else:
         table_traffic = "unknown"
     table_traffic_message = {
@@ -795,6 +800,7 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     result["ipv4_routing"] = {
         "default_route_analysis": default_analysis,
         "split_tunnel_analysis": split_analysis,
+        "ipv4_route_selection": ipv4_selection,
         "find_net_route": find_route,
     }
     return result

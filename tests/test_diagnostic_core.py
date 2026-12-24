@@ -514,10 +514,11 @@ class DiagnosticCoreTests(unittest.TestCase):
             ],
             "vpn_connections": [],
         })
-        analysis = result["ipv4_routing"]["default_route_analysis"]
+        analysis = result["ipv4_routing"]["ipv4_route_selection"]
         self.assertEqual(analysis["status"], "selected")
         self.assertEqual(analysis["selected_interface_index"], 42)
         self.assertEqual(analysis["method"], "longest_prefix_match")
+        self.assertEqual(result["ipv4_routing"]["default_route_analysis"]["selected_interface_index"], 7)
         self.assertTrue(result["ipv4_routing"]["split_tunnel_analysis"]["detected"])
 
     def test_default_route_tie_or_incomplete_metrics_returns_unknown(self):
