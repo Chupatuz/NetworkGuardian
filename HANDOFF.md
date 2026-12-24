@@ -19,11 +19,12 @@ This file is the continuity note for continuing work. The repository and committ
 
 ## Current stage
 
-**QUEST 004.1.1 — VPN false-positive correction.** Implementation is committed and CI passed; owner verification is pending. Do not begin the next feature until the owner runs the expanded tests and checks the GUI report.
+**QUEST 004.1.1 — VPN false-positive correction.** Implementation is committed. The owner has now supplied two real GUI reports (VPN on and VPN off), and the main classification behavior matches the expected distinction. The expanded unit suite and full GUI responsiveness check on the owner's machine are still pending. Do not start QUEST 005 until the remaining gate in `TASKS.md` is complete.
 
 ## Current implementation
 
 ### Diagnostic core
+
 - `main.py` remains the CLI entry point.
 - `src/network_guardian/diagnostic_core.py` contains the existing diagnostics and `run_diagnostics(target)`.
 - System DNS, configured DNS servers, independent Cloudflare UDP/53 A query and answer comparison.
@@ -31,12 +32,14 @@ This file is the continuity note for continuing work. The repository and committ
 - Human-readable and JSON report modes.
 
 ### Windows GUI
+
 - `requirements.txt`: PySide6 dependency.
 - `gui.py`: desktop launcher.
 - `src/network_guardian/gui.py`: main window, background QThread worker, overview, «Сеть и VPN», and expert JSON tabs.
-- Owner previously confirmed the window opens; full diagnostic/report verification after QUEST 003/004 changes is still pending.
+- Owner previously confirmed the window opens. The supplied VPN-on/off reports confirm that the network/VPN tab is producing live adapter and route data. A full responsiveness check during diagnostics remains pending.
 
 ### VPN and IPv4 routing
+
 - VPN state values: `confirmed`, `likely_active`, `not_detected`, and `unknown`.
 - Radmin VPN/Famatech is an overlay LAN adapter and is not sufficient evidence of an Internet-routing VPN tunnel. It remains visible in the adapter list as a separate network indicator. Teredo and generic Windows WAN Miniports are not standalone VPN evidence.
 - `confirmed` means Windows returned an active VPN profile; it does not prove that route selection uses that profile.
@@ -49,18 +52,34 @@ This file is the continuity note for continuing work. The repository and committ
 - Do not rely on `EffectiveMetric` as a guaranteed Get-NetRoute CIM property. It may appear as a calculated field in formatted PowerShell output.
 - Find-NetRoute is destination-specific and is not proof of successful external VPN egress.
 
-## Documentation
+## Owner live reports received — 2026-12-25
 
-The canonical master specification is:
-`2.0 Network Guardian — единое техническое задание и регламент разработки.md`
+The owner supplied two complete GUI reports from the same Windows 10 machine.
 
-A second root file with byte-identical content was removed. Keep README, PROJECT_STATUS, TASKS, and this handoff aligned with the canonical specification.
+### Happ/Xray TUN enabled
 
-## Owner verification
+- VPN status is `likely_active` with medium confidence.
+- The active Happ Tunnel adapter is Up and has an IPv4 address and tunnel DNS.
+- The default-route table analysis is `unknown`: Happ has RouteMetric 0 but InterfaceMetric is missing, so the candidates cannot be compared safely.
+- Find-NetRoute for 1.1.1.1 returns interface index 39, matching the Happ Tunnel adapter in that report.
+- Radmin is shown separately as overlay networking; hidemy.name OpenVPN is disconnected.
 
-The original 20-test suite passed on the owner's Windows machine before QUEST 003/004 changes. GitHub Actions on Windows Server 2025 / Python 3.14.11 passed compilation, ran the live PowerShell collector successfully (`status: ok`, 8 adapters), and passed all **48/48 unit tests** for commit `cac6a31`. This includes regressions for Radmin overlay, Teredo, and WAN Miniport false positives. The network snapshot collector allows up to 20 seconds for cold PowerShell startup. The owner still needs to run the expanded suite on the actual Windows 10 machine and inspect the live VPN/route collection.
+**Conclusion:** Windows chooses the Happ interface for the specific destination 1.1.1.1. This is strong destination-specific route evidence, not proof of successful external VPN egress or of routing for every destination. The general /0 result correctly remains unknown while the interface metric is missing.
 
-Run from the project root:
+### Happ/Xray TUN disabled
+
+- VPN status is `not_detected`.
+- Both /0 route analysis and Find-NetRoute for 1.1.1.1 select Ethernet interface index 8.
+- Happ Tunnel is absent from the adapter list in this snapshot.
+- Radmin remains Up but does not trigger Internet VPN detection; hidemy.name OpenVPN remains disconnected.
+
+**Conclusion:** The VPN-on and VPN-off reports are distinguished as expected. The two route-selection methods agree on Ethernet with the Internet VPN disabled.
+
+## Next actions
+
+1. Investigate why Windows returns no InterfaceMetric for the Happ tunnel interface. Query another authoritative Windows source only if it can provide a real metric; do not synthesize or substitute zero.
+2. Keep the general /0 result as `unknown` until the metric can be reliably established.
+3. Owner runs from the project root:
 
 ```bat
 cd /d E:\GitHub\NetworkGuardian
@@ -69,18 +88,25 @@ python -m unittest discover -s tests -v
 python gui.py
 ```
 
-Inspect the «Сеть и VPN» tab, especially:
-- IP/DNS values are populated and Cyrillic names render correctly.
-- VPN status and profile-to-adapter mapping are shown separately.
-- If a Windows VPN profile is unmapped, route use is `unknown`, not `no`.
-- Multiple /0 routes with a missing metric remain unselected.
-- Find-NetRoute for 1.1.1.1 appears separately from /0 and /1.
+4. Verify GUI responsiveness during a complete diagnostic run.
+5. After these checks, and only then, begin QUEST 005 (destination-specific route analysis).
 
-Do not claim local verification until the owner provides command output. GitHub CI runs compile checks and unit tests on a clean Windows runner but cannot reproduce the owner's actual VPN/network environment.
+## Documentation
+
+The canonical master specification is:
+`2.0 Network Guardian — единое техническое задание и регламент разработки.md`
+
+Keep README, PROJECT_STATUS, TASKS, and this handoff aligned with the canonical specification.
+
+## CI and verification boundary
+
+GitHub Actions on Windows Server 2025 / Python 3.14.11 previously passed compilation, ran the live PowerShell collector successfully (`status: ok`, 8 adapters), and passed **48/48 unit tests** for commit `cac6a31` (2026-12-24). This is a historical CI result, not a claim that the latest branch head has passed CI.
+
+The original 20-test suite passed on the owner's Windows machine before QUEST 003/004 changes. The owner has now supplied live VPN-on/off reports, but has not yet supplied the expanded local test output. Do not claim local test-suite verification until the owner provides it.
 
 ## Known limitations and deferred work
 
-- Third-party VPN detection is heuristic. Radmin VPN/Famatech is intentionally classified as a virtual overlay network, not an Internet VPN tunnel; verify this distinction with the owner before expanding detection markers.
+- Third-party VPN detection is heuristic. Absence of a detected adapter is not proof that no VPN or proxy is active.
 - The current Find-NetRoute destination is fixed at 1.1.1.1.
 - Collection is sequential in one PowerShell process; network changes during collection may produce a mixed-time snapshot.
 - Local HTTP/SOCKS proxy detection, DNS/WebRTC leak checks, IPv6 route selection, and external VPN egress verification are deferred.
