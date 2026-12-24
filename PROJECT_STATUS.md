@@ -2,7 +2,7 @@
 
 **Project:** Network Guardian  
 **Date:** 2026-12-24  
-**Current stage:** Stage 2 — Windows Interface (initial GUI implementation committed; owner verification pending)  
+**Current stage:** QUEST 003 — Network Interface & VPN Detection (implemented in development branch; owner verification pending)  
 **Active development branch:** `dev/quest-001-diagnostic-core`
 
 ## Implemented
@@ -26,6 +26,9 @@
 - Overview cards for internet, DNS, website, and gateway results.
 - Expert tab displays the complete JSON report.
 - DNS interface names and configured servers are visible in the overview and expert report.
+- Dedicated «Сеть и VPN» tab lists Windows adapters, status, virtual/hardware hints, IP addresses, DNS, gateways, and default-route information.
+- VPN status uses active Windows VPN profiles and multiple adapter metadata signals; interface names alone are not treated as proof.
+- Selected IPv4 default route is estimated using route metric plus interface metric. VPN connection state and route usage are reported separately.
 - Existing `python main.py` and `python main.py --json` entry points are unchanged.
 
 ## Latest owner verification of diagnostic core
@@ -33,7 +36,7 @@
 **Environment:** Windows 10 / Python 3.14.7  
 **Date:** 2026-12-24
 
-- Unit tests: **20/20 passed** in the owner's latest run.
+- Unit tests: **20/20 passed** in the owner's latest run before QUEST 003 additions. The expanded suite has not yet been run by the owner.
 - External TCP: succeeded.
 - TCP stability sample: 5/5 successful.
 - System DNS and independent Cloudflare UDP/53 DNS query both succeeded and returned the same two IPv4 addresses for `example.com`.
@@ -57,17 +60,10 @@ No local IP addresses or private network identifiers are recorded here.
 
 ## Verification status
 
-The owner verified the diagnostic core and DNS changes on Windows. The new PySide6 GUI has been committed, but it has **not yet been run on the owner's machine**. Do not describe the GUI as locally tested until the owner provides its launch/test output.
+The owner previously confirmed that the PySide6 GUI opens and that the original 20-test suite passes. Running a complete diagnostic from the GUI, confirming responsiveness, and checking the new QUEST 003 interface/VPN tab remain pending. The new QUEST 003 tests have not yet been run on the owner's machine.
 
 ## Next action
 
-Install the dependency and run:
-
-```powershell
-python -m pip install -r requirements.txt
-python gui.py
-```
-
-Then verify GUI execution, responsiveness during diagnostics, overview results, and expert DNS/interface details. Re-run the existing unit suite.
+Pull the development branch, run the expanded unit suite, launch the GUI, and inspect «Сеть и VPN» during a complete diagnostic. Confirm that adapter classification and the selected default route match Windows network settings.
 
 Deferred Testing-stage work: DNS SERVFAIL/refused and malformed-packet tests, IPv6/AAAA support, offline behavior, and direct UDP/53 blocked scenarios.
