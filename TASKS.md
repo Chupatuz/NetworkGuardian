@@ -30,13 +30,19 @@
 
 ## QUEST 002 — DNS Diagnostics
 
-- [ ] Identify DNS servers configured in Windows.
-- [ ] Test DNS resolution through the Windows system resolver.
-- [ ] Test an independent resolver (initially Cloudflare 1.1.1.1).
-- [ ] Compare returned addresses and timings carefully; different CDN answers alone are not a fault.
-- [ ] Distinguish timeout, NXDOMAIN, connection failure, and successful resolution.
-- [ ] Add unit tests for success and failure cases.
-- [ ] Verify on the owner's Windows machine.
+### Implemented in development branch; awaiting owner verification
+- [x] Identify configured IPv4 DNS servers per Windows interface using PowerShell `Get-DnsClientServerAddress`.
+- [x] Test DNS resolution through the Windows system resolver and classify common name/temporary/network errors.
+- [x] Send a direct UDP A-record query to Cloudflare `1.1.1.1:53` using only the Python standard library.
+- [x] Parse DNS response IDs, response flags, NXDOMAIN, A records, and malformed responses.
+- [x] Compare system and independent resolver answers without treating CDN/geographic differences as faults.
+- [x] Add unit tests for resolver configuration parsing, system DNS failures, independent DNS success/NXDOMAIN/timeout, and answer differences.
+- [ ] Run unit tests on the owner's Windows machine.
+- [ ] Verify live DNS diagnostics and inspect JSON output on the owner's Windows machine.
+
+### Remaining work
+- [ ] Consider IPv6 DNS server discovery and AAAA queries.
+- [ ] Add explicit DNS SERVFAIL/refused and malformed-packet tests.
 
 ## Later improvements
 
