@@ -54,11 +54,16 @@ python main.py --json
 - Gateway ICMP check.
 - External TCP connectivity check.
 - Five-attempt TCP connection stability sample.
-- System DNS resolution.
+- System DNS resolution and common error classification.
+- Configured Windows IPv4 DNS server discovery per interface through PowerShell.
+- Independent DNS A-record query to Cloudflare `1.1.1.1` over UDP/53, with response validation and result classification.
+- System/independent DNS answer comparison; differing CDN answers are not treated as faults.
 - HTTPS/TLS handshake.
 - HTTP status check.
 - Bounded Windows `tracert` parsing, including Russian `мс` output.
 - Human-readable and JSON report modes.
+
+QUEST 002 code and tests have been committed to the development branch. The new tests and live DNS behavior have **not yet been verified on the owner's Windows machine**.
 
 Key source and test files:
 - `main.py`
