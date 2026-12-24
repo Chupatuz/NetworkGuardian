@@ -354,7 +354,7 @@ def _valid_any_ip_addresses(value: Any) -> list[str]:
     return result
 
 
-def parse_network_snapshot(payload: Any) -> dict[str, Any]:
+def _parse_network_snapshot_legacy(payload: Any) -> dict[str, Any]:
     """Normalize Windows adapter, IP configuration, route, and VPN data."""
     if not isinstance(payload, dict):
         raise ValueError("Ожидался JSON-объект со снимком сети Windows.")
@@ -565,22 +565,240 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     }
 
 
+
+def _route_metric(route: dict[str, Any]) -> int | None:
+    effective = _optional_int(route.get("EffectiveMetric"))
+    if effective is not None:
+        return effective
+    route_metric = _optional_int(route.get("RouteMetric"))
+    interface_metric = _optional_int(route.get("InterfaceMetric"))
+    if route_metric is None or interface_metric is None:
+        return None
+    return route_metric + interface_metric
+
+
+def parse_network_snapshot(payload: Any) -> dict[str, Any]:
+    """Return independent VPN-state and Windows IPv4 route-selection results."""
+    result = _parse_network_snapshot_legacy(payload)
+    adapters = result.get("adapters", [])
+    adapter_by_index = {a["interface_index"]: a for a in adapters}
+    configs = {
+        _optional_int(item.get("InterfaceIndex")): item
+        for item in _items(payload.get("configurations"))
+        if isinstance(item, dict) and _optional_int(item.get("InterfaceIndex")) is not None
+    }
+    active_profiles = [
+        item for item in _items(payload.get("vpn_connections"))
+        if isinstance(item, dict)
+        and str(item.get("ConnectionStatus", "")).lower() == "connected"
+    ]
+    vpn_indexes: set[int] = {
+        a["interface_index"] for a in adapters
+        if a.get("vpn_likely") and str(a.get("status", "")).lower() == "up"
+    }
+    mapped_profiles = []
+    for profile in active_profiles:
+        profile_name = str(profile.get("Name") or "VPN")
+        profile_index = _optional_int(profile.get("InterfaceIndex"))
+        if profile_index is None:
+            for index, adapter in adapter_by_index.items():
+                alias = str(configs.get(index, {}).get("InterfaceAlias") or "")
+                if profile_name.casefold() in {
+                    str(adapter.get("name", "")).casefold(), alias.casefold()
+                }:
+                    profile_index = index
+                    break
+        if profile_index is not None:
+            vpn_indexes.add(profile_index)
+        mapped_profiles.append({
+            "name": profile_name, "interface_index": profile_index,
+            "interface_match": profile_index is not None,
+        })
+
+    if active_profiles:
+        vpn_status, source, confidence = "confirmed", "windows_vpn_profile", "high"
+        vpn_message = "Windows сообщает об активном VPN-профиле."
+    elif vpn_indexes:
+        vpn_status, source, confidence = "likely_active", "virtual_adapter", "medium"
+        vpn_message = "Обнаружен активный виртуальный адаптер с признаками VPN-туннеля."
+    elif payload.get("collection_error") and not adapters:
+        vpn_status, source, confidence = "unknown", "insufficient_data", "none"
+        vpn_message = "Не удалось получить список адаптеров Windows; состояние VPN неизвестно."
+    else:
+        vpn_status, source, confidence = "not_detected", "system_signals", "limited"
+        vpn_message = "Подходящие признаки активного VPN не обнаружены."
+
+    all_routes = [r for r in _items(payload.get("ipv4_routes")) if isinstance(r, dict)]
+    if not all_routes:
+        all_routes = [r for r in _items(payload.get("default_routes")) if isinstance(r, dict)]
+    for route in all_routes:
+        route["DestinationPrefix"] = str(route.get("DestinationPrefix") or "0.0.0.0/0")
+    default_routes = [r for r in all_routes if r["DestinationPrefix"] == "0.0.0.0/0"]
+    split_routes = {
+        prefix: [r for r in all_routes if r["DestinationPrefix"] == prefix]
+        for prefix in ("0.0.0.0/1", "128.0.0.0/1")
+    }
+    split_complete = bool(split_routes["0.0.0.0/1"] and split_routes["128.0.0.0/1"])
+    split_indexes = {
+        _optional_int(r.get("InterfaceIndex"))
+        for prefix in split_routes for r in split_routes[prefix]
+    }
+    split_index = next(iter(split_indexes)) if split_complete and len(split_indexes) == 1 else None
+    split_analysis = {
+        "status": "selected" if split_index is not None else (
+            "ambiguous" if split_complete else "not_detected"
+        ),
+        "detected": split_complete, "interface_index": split_index,
+        "routes": [
+            {"destination_prefix": r["DestinationPrefix"],
+             "interface_index": _optional_int(r.get("InterfaceIndex")),
+             "next_hop": r.get("NextHop")}
+            for prefix in ("0.0.0.0/1", "128.0.0.0/1")
+            for r in split_routes[prefix]
+        ],
+        "message": (
+            "Обнаружена полная пара маршрутов /1; она специфичнее маршрута /0."
+            if split_index is not None else
+            "Пара /1 найдена, но интерфейс нельзя определить однозначно."
+            if split_complete else
+            "Полная пара split-tunnel маршрутов /1 не обнаружена."
+        ),
+    }
+
+    if split_complete:
+        default_analysis = {
+            "status": "selected" if split_index is not None else "unknown",
+            "selected_interface_index": split_index, "method": "longest_prefix_match",
+            "message": split_analysis["message"],
+        }
+    elif not default_routes:
+        default_analysis = {
+            "status": "not_found", "selected_interface_index": None,
+            "method": "route_table", "message": "IPv4 default route not found.",
+        }
+    else:
+        ranked = []
+        comparable = True
+        for route in default_routes:
+            index, metric = _optional_int(route.get("InterfaceIndex")), _route_metric(route)
+            if index is None or metric is None:
+                comparable = False
+            ranked.append((metric, index, route))
+        if len(ranked) == 1 and ranked[0][1] is not None:
+            selected = ranked[0]
+        elif comparable:
+            minimum = min(item[0] for item in ranked)
+            winners = [item for item in ranked if item[0] == minimum]
+            selected = winners[0] if len(winners) == 1 else None
+        else:
+            selected = None
+        default_analysis = {
+            "status": "selected" if selected else "unknown",
+            "selected_interface_index": selected[1] if selected else None,
+            "method": "route_metric",
+            "message": (
+                "Выбран единственный маршрут /0." if len(ranked) == 1 and selected else
+                "Маршрут /0 выбран по минимальной сумме RouteMetric и InterfaceMetric."
+                if selected else "Метрики отсутствуют или имеется ничья; маршрут /0 не выбран."
+            ),
+            "candidates": [
+                {"interface_index": index,
+                 "route_metric": _optional_int(route.get("RouteMetric")),
+                 "interface_metric": _optional_int(route.get("InterfaceMetric")),
+                 "effective_metric": metric, "next_hop": route.get("NextHop")}
+                for metric, index, route in ranked
+            ],
+        }
+
+    raw_find = payload.get("find_net_route")
+    if isinstance(raw_find, dict):
+        find_index = _optional_int(raw_find.get("InterfaceIndex"))
+        find_route = {
+            "status": "ok" if find_index is not None else "unknown",
+            "destination": str(payload.get("find_net_route_destination") or "1.1.1.1"),
+            "interface_index": find_index,
+            "destination_prefix": raw_find.get("DestinationPrefix"),
+            "next_hop": raw_find.get("NextHop"),
+            "route_metric": _optional_int(raw_find.get("RouteMetric")),
+            "interface_metric": _optional_int(raw_find.get("InterfaceMetric")),
+            "message": "Windows Find-NetRoute выбрал этот маршрут для контрольного адреса."
+                if find_index is not None else "Find-NetRoute не вернул объект маршрута.",
+        }
+    else:
+        find_route = {
+            "status": "unknown",
+            "destination": str(payload.get("find_net_route_destination") or "1.1.1.1"),
+            "interface_index": None, "message": "Результат Find-NetRoute недоступен.",
+        }
+    find_traffic = (
+        "yes" if find_route["interface_index"] in vpn_indexes
+        else "no" if find_route["interface_index"] is not None and vpn_indexes
+        else "unknown"
+    )
+    find_route["traffic_through_detected_vpn"] = find_traffic
+    if find_traffic == "yes":
+        find_route["message"] += " Интерфейс совпадает с обнаруженным VPN-интерфейсом."
+    elif find_traffic == "no":
+        find_route["message"] += " Интерфейс не совпадает с обнаруженными VPN-интерфейсами."
+
+    for adapter in adapters:
+        adapter["is_primary_default_route"] = (
+            default_analysis.get("status") == "selected"
+            and default_analysis.get("selected_interface_index") == adapter["interface_index"]
+        )
+        adapter["is_find_net_route_interface"] = (
+            find_route.get("interface_index") == adapter["interface_index"]
+        )
+
+    result["vpn"] = {
+        "status": vpn_status, "source": source, "confidence": confidence,
+        "message": vpn_message,
+        "active_connections": result.get("vpn", {}).get("active_connections", []),
+        "mapped_windows_profiles": mapped_profiles,
+        "tunnel_interface_indexes": sorted(vpn_indexes),
+        "traffic_through_vpn": find_traffic,
+        "traffic_message": find_route["message"],
+    }
+    result["default_routes"] = [
+        {"interface_index": _optional_int(r.get("InterfaceIndex")),
+         "destination_prefix": r["DestinationPrefix"],
+         "gateway": str(r.get("NextHop") or ""),
+         "metric": _optional_int(r.get("RouteMetric")),
+         "interface_metric": _optional_int(r.get("InterfaceMetric")),
+         "effective_metric": _route_metric(r)}
+        for r in default_routes
+    ]
+    result["primary_default_route"] = (
+        next((r for r in result["default_routes"]
+              if r["interface_index"] == default_analysis.get("selected_interface_index")), None)
+        if default_analysis.get("status") == "selected" else None
+    )
+    result["ipv4_routing"] = {
+        "default_route_analysis": default_analysis,
+        "split_tunnel_analysis": split_analysis,
+        "find_net_route": find_route,
+    }
+    return result
+
+
 def get_network_interfaces() -> dict[str, Any]:
     """Collect Windows adapter metadata, addresses, DNS, routes, and VPN sessions."""
     command = r"""
 $ErrorActionPreference = 'Stop'
-$adapters = @(); $configurations = @(); $routes = @(); $interfaceMetrics = @(); $vpnConnections = @(); $ipAddresses = @(); $dnsServers = @()
+$adapters = @(); $configurations = @(); $routes = @(); $ipv4Routes = @(); $findNetRoute = $null; $interfaceMetrics = @(); $vpnConnections = @(); $ipAddresses = @(); $dnsServers = @()
 $errors = @()
 try { $adapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,Status,MacAddress,LinkSpeed,MediaType,PhysicalMediaType,Virtual,HardwareInterface) } catch { $errors += $_.Exception.Message }
 try { $configurations = @(Get-NetIPConfiguration -All | Select-Object InterfaceIndex,InterfaceAlias,IPv4Address,IPv6Address,IPv4DefaultGateway,IPv6DefaultGateway,DNSServer) } catch { $errors += $_.Exception.Message }
-try { $routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Select-Object InterfaceIndex,NextHop,RouteMetric,InterfaceMetric,EffectiveMetric) } catch { $errors += $_.Exception.Message }
+try { $routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Select-Object InterfaceIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric) } catch { $errors += $_.Exception.Message }
+try { $ipv4Routes = @(Get-NetRoute -AddressFamily IPv4 | Select-Object InterfaceIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric) } catch { $errors += $_.Exception.Message }
+try { $found = @(Find-NetRoute -RemoteIPAddress '1.1.1.1' -ErrorAction Stop); $findNetRoute = @($found | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_NetRoute' } | Select-Object -First 1 InterfaceIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric) | Select-Object -First 1 } catch { $findNetRoute = $null }
 try { $interfaceMetrics = @(Get-NetIPInterface -AddressFamily IPv4 | Select-Object InterfaceIndex,InterfaceMetric) } catch { $errors += $_.Exception.Message }
 try { $ipAddresses = @(Get-NetIPAddress -ErrorAction Stop | Where-Object { $_.AddressState -eq 'Preferred' -and $_.IPAddress -notlike '169.254*' } | Select-Object InterfaceIndex,IPAddress,AddressFamily) } catch { $errors += $_.Exception.Message }
 try { $dnsServers = @(Get-DnsClientServerAddress -ErrorAction Stop | Where-Object { $_.ServerAddresses.Count -gt 0 } | Select-Object InterfaceIndex,AddressFamily,ServerAddresses) } catch { $errors += $_.Exception.Message }
 $collectionError = ($errors -join '; ')
-try { $vpnConnections = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType) } catch {}
+try { $vpnConnections = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType,InterfaceIndex) } catch {}
 try { $vpnConnections += @(Get-VpnConnection -AllUserConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType) } catch {}
-[PSCustomObject]@{ adapters=$adapters; configurations=$configurations; ip_addresses=$ipAddresses; dns_servers=$dnsServers; default_routes=$routes; interface_metrics=$interfaceMetrics; vpn_connections=$vpnConnections; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
+[PSCustomObject]@{ adapters=$adapters; configurations=$configurations; ip_addresses=$ipAddresses; dns_servers=$dnsServers; default_routes=$routes; ipv4_routes=$ipv4Routes; find_net_route=$findNetRoute; find_net_route_destination='1.1.1.1'; interface_metrics=$interfaceMetrics; vpn_connections=$vpnConnections; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
 """
     try:
         utf8_command = "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); " + command

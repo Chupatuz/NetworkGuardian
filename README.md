@@ -72,3 +72,16 @@ python -m unittest discover -s tests -v
 - Сопоставление маршрута пока относится к выбранному IPv4-маршруту по умолчанию, а не к каждому адресу назначения и не к IPv6.
 - Программа пока не делает выводов о блокировке ресурса по одному неудачному тесту.
 - Все проверки выполняются локально; сетевые настройки не изменяются.
+
+
+## VPN state and IPv4 route interpretation
+
+The Windows interface report keeps VPN state independent from route selection:
+- `confirmed`: an active Windows VPN profile was returned by `Get-VpnConnection`.
+- `likely_active`: an Up virtual adapter has a recognized tunnel-driver description.
+- `not_detected`: neither signal was found (not proof that no proxy/VPN exists).
+- `unknown`: collection failed or did not provide enough data.
+
+IPv4 routing reports three separate views: the route-table analysis for `0.0.0.0/0`, longest-prefix handling of a complete `0.0.0.0/1` + `128.0.0.0/1` pair, and Windows `Find-NetRoute` for the diagnostic destination `1.1.1.1`. `Find-NetRoute` output is filtered to the `MSFT_NetRoute` object; its companion address object is not treated as a route. The destination-specific result does not claim that every IPv4 destination uses the same interface.
+
+Route ambiguity and metric ties are reported as `unknown`; the application does not guess. This first version does not detect local HTTP/SOCKS proxies, DNS/WebRTC leaks, or verify the external VPN egress IP.

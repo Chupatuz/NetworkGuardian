@@ -40,6 +40,8 @@ STATUS_LABELS = {
     "incomplete": "Неполное сравнение",
     "not_configured": "Не настроено",
     "connected": "VPN подключён",
+    "confirmed": "VPN подтверждён",
+    "likely_active": "VPN вероятно активен",
     "likely": "VPN вероятно активен",
     "not_detected": "VPN не обнаружен",
 }
@@ -291,8 +293,13 @@ class MainWindow(QMainWindow):
             f"Статус: {STATUS_LABELS.get(vpn.get('status', 'unknown'), vpn.get('status', 'unknown'))}",
             f"Уверенность: {vpn.get('confidence', 'не определена')}",
             vpn.get("message", "Сведения о VPN отсутствуют."),
-            f"Маршрут по умолчанию через VPN: {vpn.get('traffic_through_vpn', 'unknown')}",
+            f"Маршрут к контрольному IP через VPN: {vpn.get('traffic_through_vpn', 'unknown')}",
             vpn.get("traffic_message", ""),
+            "",
+            "АНАЛИЗ ТАБЛИЦЫ МАРШРУТОВ IPv4",
+            f"Маршрут /0: {interfaces.get('ipv4_routing', {}).get('default_route_analysis', {}).get('status', 'unknown')} — {interfaces.get('ipv4_routing', {}).get('default_route_analysis', {}).get('message', '')}",
+            f"Split tunnel /1: {interfaces.get('ipv4_routing', {}).get('split_tunnel_analysis', {}).get('status', 'unknown')} — {interfaces.get('ipv4_routing', {}).get('split_tunnel_analysis', {}).get('message', '')}",
+            f"Find-NetRoute для {interfaces.get('ipv4_routing', {}).get('find_net_route', {}).get('destination', '1.1.1.1')}: интерфейс №{interfaces.get('ipv4_routing', {}).get('find_net_route', {}).get('interface_index', 'не определён')}",
             "",
             "ВЫБРАННЫЙ IPv4 МАРШРУТ",
             (

@@ -106,3 +106,18 @@ Deferred Testing-stage items: DNS SERVFAIL/REFUSED and malformed-packet tests, I
 - Do not claim local verification until the owner provides command output.
 - Update `PROJECT_STATUS.md`, `TASKS.md`, and this handoff after significant milestones.
 - Keep secrets and personal data out of the public repository.
+
+
+## QUEST 004 — VPN state and IPv4 route analysis (implemented; owner verification pending)
+
+The development branch now reports VPN state independently from IPv4 route selection.
+
+- VPN state values: `confirmed` (active `Get-VpnConnection` profile), `likely_active` (Up adapter with known tunnel-driver indicators), `not_detected`, and `unknown` on collection failure.
+- Active Windows VPN profiles are mapped to an adapter `InterfaceIndex` by explicit index or profile-name/interface-alias matching. If no mapping is possible, the profile remains confirmed but cannot be used to claim route-through-VPN.
+- The collector gathers all IPv4 routes and normalizes `Find-NetRoute -RemoteIPAddress 1.1.1.1`.
+- `Find-NetRoute` returns mixed CIM objects; only `MSFT_NetRoute` is retained. The selected route for the control destination is displayed separately from route-table analysis.
+- `/0` candidates are ranked only when metrics are comparable; a tie or missing metrics yields `unknown`.
+- A complete `0.0.0.0/1` + `128.0.0.0/1` pair is analyzed separately and takes precedence over `/0` by longest-prefix match.
+- The first version explicitly excludes HTTP/SOCKS proxies, DNS/WebRTC leak detection, IPv6 route selection, and external VPN egress verification.
+
+Six deterministic fixture scenarios cover no VPN, Windows VPN, third-party tunnel, VPN up with Ethernet default route, split `/1` routes, and tied/incomplete metrics. The expanded suite and GUI still require owner execution on Windows 10.

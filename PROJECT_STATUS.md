@@ -72,3 +72,17 @@ The owner previously confirmed that the PySide6 GUI opens and that the original 
 Pull the latest development branch, run the expanded unit suite, launch the GUI, and inspect «Сеть и VPN». Confirm that addresses/DNS are populated, Russian adapter names are readable, the tunnel adapter is marked as likely VPN, and the selected route matches Windows `EffectiveMetric` values (including zero).
 
 Deferred Testing-stage work: DNS SERVFAIL/refused and malformed-packet tests, IPv6/AAAA support, offline behavior, and direct UDP/53 blocked scenarios.
+
+
+## QUEST 004 — VPN state and IPv4 route analysis
+
+Implemented in the development branch; Windows owner verification pending.
+
+- VPN state is independent from route selection: `confirmed` (active Windows VPN profile), `likely_active` (active recognized virtual tunnel adapter), `not_detected`, or `unknown` when collection is incomplete.
+- Active Windows VPN profiles are mapped to adapter interface indexes using an explicit profile index when available, otherwise matching the profile name to the adapter/interface alias.
+- IPv4 route reporting separates default `/0` analysis, a complete split-tunnel `/1` pair, and `Find-NetRoute` for the diagnostic destination `1.1.1.1`.
+- The collector filters the mixed `Find-NetRoute` output to the `MSFT_NetRoute` CIM object and does not mistake the accompanying IP-address object for a route.
+- A complete `/1` pair is treated as more specific than `/0`; ties and incomplete metrics remain `unknown`.
+- Local HTTP/SOCKS proxy detection, DNS/WebRTC leak checks, IPv6 route analysis, and external VPN egress verification are intentionally deferred.
+
+The automated fixture suite was expanded. No claim is made that the code has been run on the owner's Windows machine; owner verification remains pending.

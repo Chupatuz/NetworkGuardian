@@ -83,3 +83,19 @@
 - [ ] Access analysis based on multiple independent signals.
 - [ ] Expand testing across different Windows network configurations.
 - [ ] Package a public MVP installer.
+
+
+## QUEST 004 — VPN State & IPv4 Route Analysis (first-version scope)
+
+- [x] Separate VPN state from route-use analysis.
+- [x] Define `confirmed`, `likely_active`, `not_detected`, and `unknown` outcomes with evidence source.
+- [x] Map active Windows VPN profiles to interface indexes when profile name/alias or an explicit index is available.
+- [x] Collect all IPv4 routes and a normalized `Find-NetRoute` result for `1.1.1.1`.
+- [x] Filter the mixed `Find-NetRoute` output to the `MSFT_NetRoute` object.
+- [x] Report `/0`, split `/1` pair, and destination-specific `Find-NetRoute` independently.
+- [x] Prefer longest-prefix match for a complete `/1` pair; report ties/incomplete metrics as unknown.
+- [x] Add deterministic fixture tests for no VPN, Windows VPN, third-party tunnel, Ethernet default route, split `/1`, and ambiguous metrics.
+- [ ] Owner verification on Windows 10: run expanded unit tests and inspect GUI report.
+- [ ] Confirm `Find-NetRoute` collection output on the owner's Windows build.
+
+Deferred: HTTP/SOCKS proxy discovery, DNS/WebRTC leak checks, IPv6 route analysis, and external VPN egress verification.

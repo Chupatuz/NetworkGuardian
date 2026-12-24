@@ -446,5 +446,112 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertEqual(result["vpn"]["traffic_through_vpn"], "unknown")
 
 
+    def test_vpn_state_uses_likely_active_for_known_virtual_adapter(self):
+        result = parse_network_snapshot({
+            "adapters": [{"Name": "Tunnel", "InterfaceDescription": "Wintun Tunnel",
+                          "ifIndex": 42, "Status": "Up", "Virtual": True,
+                          "HardwareInterface": False}],
+            "configurations": [], "default_routes": [], "vpn_connections": [],
+        })
+        self.assertEqual(result["vpn"]["status"], "likely_active")
+        self.assertEqual(result["vpn"]["source"], "virtual_adapter")
+
+    def test_vpn_state_is_not_detected_without_known_signals(self):
+        result = parse_network_snapshot({
+            "adapters": [{"Name": "Ethernet", "InterfaceDescription": "Ethernet Controller",
+                          "ifIndex": 7, "Status": "Up", "Virtual": False,
+                          "HardwareInterface": True}],
+            "configurations": [], "default_routes": [], "vpn_connections": [],
+        })
+        self.assertEqual(result["vpn"]["status"], "not_detected")
+
+    def test_active_windows_vpn_profile_maps_to_adapter_interface_index(self):
+        result = parse_network_snapshot({
+            "adapters": [{"Name": "Work VPN", "InterfaceDescription": "WAN Miniport (IKEv2)",
+                          "ifIndex": 31, "Status": "Up", "Virtual": False,
+                          "HardwareInterface": False}],
+            "configurations": [{"InterfaceIndex": 31, "InterfaceAlias": "Work VPN"}],
+            "default_routes": [],
+            "ipv4_routes": [{"InterfaceIndex": 31, "DestinationPrefix": "0.0.0.0/0",
+                             "NextHop": "0.0.0.0", "RouteMetric": 5, "InterfaceMetric": 10}],
+            "vpn_connections": [{"Name": "Work VPN", "ConnectionStatus": "Connected"}],
+            "find_net_route": {"InterfaceIndex": 31, "DestinationPrefix": "0.0.0.0/0",
+                               "NextHop": "0.0.0.0"},
+        })
+        self.assertEqual(result["vpn"]["status"], "confirmed")
+        self.assertEqual(result["vpn"]["mapped_windows_profiles"][0]["interface_index"], 31)
+        self.assertEqual(result["vpn"]["traffic_through_vpn"], "yes")
+
+    def test_find_net_route_is_separate_and_uses_route_result(self):
+        result = parse_network_snapshot({
+            "adapters": [{"Name": "Tunnel", "InterfaceDescription": "Wintun Tunnel",
+                          "ifIndex": 42, "Status": "Up", "Virtual": True,
+                          "HardwareInterface": False}],
+            "configurations": [], "default_routes": [],
+            "find_net_route": {"InterfaceIndex": 42, "DestinationPrefix": "0.0.0.0/0",
+                               "NextHop": "0.0.0.0", "RouteMetric": 0},
+        })
+        self.assertEqual(result["ipv4_routing"]["find_net_route"]["interface_index"], 42)
+        self.assertEqual(result["vpn"]["traffic_through_vpn"], "yes")
+        self.assertEqual(result["ipv4_routing"]["default_route_analysis"]["status"], "not_found")
+
+    def test_split_tunnel_pair_uses_longest_prefix_over_default_route(self):
+        result = parse_network_snapshot({
+            "adapters": [
+                {"Name": "Tunnel", "InterfaceDescription": "Wintun Tunnel", "ifIndex": 42,
+                 "Status": "Up", "Virtual": True, "HardwareInterface": False},
+                {"Name": "Ethernet", "InterfaceDescription": "Ethernet Controller", "ifIndex": 7,
+                 "Status": "Up", "Virtual": False, "HardwareInterface": True},
+            ],
+            "configurations": [],
+            "ipv4_routes": [
+                {"InterfaceIndex": 7, "DestinationPrefix": "0.0.0.0/0",
+                 "NextHop": "192.0.2.1", "RouteMetric": 1, "InterfaceMetric": 1},
+                {"InterfaceIndex": 42, "DestinationPrefix": "0.0.0.0/1",
+                 "NextHop": "0.0.0.0", "RouteMetric": 100, "InterfaceMetric": 100},
+                {"InterfaceIndex": 42, "DestinationPrefix": "128.0.0.0/1",
+                 "NextHop": "0.0.0.0", "RouteMetric": 100, "InterfaceMetric": 100},
+            ],
+            "vpn_connections": [],
+        })
+        analysis = result["ipv4_routing"]["default_route_analysis"]
+        self.assertEqual(analysis["status"], "selected")
+        self.assertEqual(analysis["selected_interface_index"], 42)
+        self.assertEqual(analysis["method"], "longest_prefix_match")
+        self.assertTrue(result["ipv4_routing"]["split_tunnel_analysis"]["detected"])
+
+    def test_default_route_tie_or_incomplete_metrics_returns_unknown(self):
+        result = parse_network_snapshot({
+            "adapters": [
+                {"Name": "Tunnel", "InterfaceDescription": "Wintun Tunnel", "ifIndex": 42,
+                 "Status": "Up", "Virtual": True, "HardwareInterface": False},
+                {"Name": "Ethernet", "InterfaceDescription": "Ethernet Controller", "ifIndex": 7,
+                 "Status": "Up", "Virtual": False, "HardwareInterface": True},
+            ],
+            "configurations": [],
+            "ipv4_routes": [
+                {"InterfaceIndex": 42, "DestinationPrefix": "0.0.0.0/0",
+                 "NextHop": "0.0.0.0", "RouteMetric": 5, "InterfaceMetric": 5},
+                {"InterfaceIndex": 7, "DestinationPrefix": "0.0.0.0/0",
+                 "NextHop": "192.0.2.1", "RouteMetric": 5, "InterfaceMetric": 5},
+            ],
+            "vpn_connections": [],
+        })
+        self.assertEqual(result["ipv4_routing"]["default_route_analysis"]["status"], "unknown")
+        self.assertIsNone(result["primary_default_route"])
+
+    def test_network_collector_requests_find_net_route_and_all_ipv4_routes(self):
+        completed = type("Completed", (), {
+            "stdout": '{"adapters":[],"configurations":[],"default_routes":[],"ipv4_routes":[],"find_net_route":null,"vpn_connections":[]}',
+            "stderr": "", "returncode": 0,
+        })()
+        with patch("src.network_guardian.diagnostic_core.subprocess.run", return_value=completed) as run:
+            get_network_interfaces()
+        command = run.call_args.args[0][-1]
+        self.assertIn("Get-NetRoute -AddressFamily IPv4 |", command)
+        self.assertIn("Find-NetRoute -RemoteIPAddress '1.1.1.1'", command)
+        self.assertIn("MSFT_NetRoute", command)
+
+
 if __name__ == "__main__":
     unittest.main()
