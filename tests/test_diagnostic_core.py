@@ -572,6 +572,9 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertIn("Get-NetRoute -AddressFamily IPv4 |", command)
         self.assertIn("Find-NetRoute -RemoteIPAddress '1.1.1.1'", command)
         self.assertIn("MSFT_NetRoute", command)
+        self.assertIn("Get-VpnConnection -ErrorAction Stop", command)
+        self.assertIn("Get-VpnConnection -AllUserConnection -ErrorAction Stop", command)
+        self.assertIn("$userVpnQuerySucceeded -and $allUserVpnQuerySucceeded", command)
 
 
     def test_find_net_route_accepts_ifindex_property_from_cim_route(self):

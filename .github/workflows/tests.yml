@@ -24,5 +24,8 @@ jobs:
           python-version: "3.14"
       - name: Compile source and tests
         run: python -m compileall -q src tests
+      - name: Smoke-test the live Windows network collector
+        run: |
+          python -c "from src.network_guardian.diagnostic_core import get_network_interfaces; r = get_network_interfaces(); print('status:', r.get('status')); print('message:', r.get('message')); print('adapter_count:', len(r.get('adapters', []))); assert r.get('status') in {'ok', 'partial'}, r"
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
