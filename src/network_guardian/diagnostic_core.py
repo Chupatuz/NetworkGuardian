@@ -454,7 +454,7 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
         "unknown": "Не удалось определить, использует ли маршрут по умолчанию VPN.",
     }[traffic]
     collection_error = payload.get("collection_error")
-    if collection_error and not adapters:
+    if collection_error and not adapters and not active_vpn:
         vpn_status, confidence = "unknown", "none"
         vpn_message = "Не удалось получить список адаптеров Windows; состояние VPN неизвестно."
     return {
