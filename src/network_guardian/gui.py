@@ -298,10 +298,10 @@ class MainWindow(QMainWindow):
             (
                 f"Интерфейс №{interfaces['primary_default_route'].get('interface_index')}; "
                 f"шлюз: {'напрямую (on-link)' if interfaces['primary_default_route'].get('gateway') == '0.0.0.0' else (interfaces['primary_default_route'].get('gateway') or 'не указан')}; "
-                f"метрика: {interfaces['primary_default_route'].get('effective_metric')}"
+                f"эффективная метрика: {interfaces['primary_default_route'].get('effective_metric')}"
                 if interfaces.get("primary_default_route")
                 else (
-                    "Маршруты найдены, но их приоритет нельзя надёжно сравнить: отсутствуют метрики интерфейсов."
+                    "Маршруты найдены, но их приоритет нельзя надёжно сравнить: отсутствуют эффективные метрики."
                     if interfaces.get("default_routes") else "Маршрут по умолчанию не найден."
                 )
             ),
@@ -324,6 +324,8 @@ class MainWindow(QMainWindow):
                     f"DNS: {', '.join(adapter.get('dns_servers', [])) or 'нет'}",
                     f"Есть маршрут по умолчанию: {'да' if adapter.get('is_default_route') else 'нет'}",
                     f"Метрика маршрута: {adapter.get('route_metric') if adapter.get('route_metric') is not None else 'не определена'}",
+                    f"Метрика интерфейса: {adapter.get('route_interface_metric') if adapter.get('route_interface_metric') is not None else 'не определена'}",
+                    f"Эффективная метрика: {adapter.get('route_effective_metric') if adapter.get('route_effective_metric') is not None else 'не определена'}",
                     f"Шлюз маршрута: {'напрямую (on-link)' if adapter.get('route_gateway') == '0.0.0.0' else (adapter.get('route_gateway') or 'не указан')}",
                     f"Выбранный маршрут: {'да' if adapter.get('is_primary_default_route') else 'нет'}",
                 ])
