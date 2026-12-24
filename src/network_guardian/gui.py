@@ -296,7 +296,7 @@ class MainWindow(QMainWindow):
             "",
             "СЕТЕВЫЕ ИНТЕРФЕЙСЫ",
         ]
-        if interfaces.get("status") != "ok":
+        if interfaces.get("status") not in {"ok", "partial"}:
             interface_lines.append(interfaces.get("message", "Не удалось получить сведения об интерфейсах."))
         else:
             for adapter in interfaces.get("adapters", []):
