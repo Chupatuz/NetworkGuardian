@@ -575,6 +575,7 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertIn("Get-VpnConnection -ErrorAction Stop", command)
         self.assertIn("Get-VpnConnection -AllUserConnection -ErrorAction Stop", command)
         self.assertIn("$userVpnQuerySucceeded -and $allUserVpnQuerySucceeded", command)
+        self.assertEqual(run.call_args.kwargs["timeout"], 20.0)
 
 
     def test_find_net_route_accepts_ifindex_property_from_cim_route(self):

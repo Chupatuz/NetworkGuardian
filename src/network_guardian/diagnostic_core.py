@@ -20,6 +20,7 @@ DEFAULT_TARGET = "example.com"
 EXTERNAL_TEST_IP = "1.1.1.1"
 TIMEOUT_SECONDS = 3.0
 STABILITY_SAMPLES = 5
+NETWORK_SNAPSHOT_TIMEOUT_SECONDS = 20.0
 
 
 def _timed_check(function):
@@ -846,7 +847,7 @@ $vpnCollectionSucceeded = $userVpnQuerySucceeded -and $allUserVpnQuerySucceeded
         completed = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", utf8_command],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=8.0, check=False,
+            timeout=NETWORK_SNAPSHOT_TIMEOUT_SECONDS, check=False,
         )
     except subprocess.TimeoutExpired:
         return {"status": "timeout", "adapters": [], "vpn": {"status": "unknown", "traffic_through_vpn": "unknown"},
