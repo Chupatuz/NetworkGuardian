@@ -355,6 +355,30 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
                 configs[int(item["InterfaceIndex"])] = item
             except (KeyError, TypeError, ValueError):
                 pass
+    addresses_by_interface: dict[int, dict[int, list[str]]] = {}
+    for item in _items(payload.get("ip_addresses")):
+        if not isinstance(item, dict):
+            continue
+        try:
+            idx = int(item["InterfaceIndex"])
+            family = 6 if str(item.get("AddressFamily", "")).lower() in {"ipv6", "23", "6"} else 4
+        except (KeyError, TypeError, ValueError):
+            continue
+        addresses_by_interface.setdefault(idx, {4: [], 6: []})[family].extend(
+            _valid_addresses(item.get("IPAddress"), family)
+        )
+
+    dns_by_interface: dict[int, list[str]] = {}
+    for item in _items(payload.get("dns_servers")):
+        if not isinstance(item, dict):
+            continue
+        try:
+            idx = int(item["InterfaceIndex"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        family = 6 if str(item.get("AddressFamily", "")).lower() in {"ipv6", "23", "6"} else 4
+        dns_by_interface.setdefault(idx, []).extend(_valid_addresses(item.get("ServerAddresses"), family))
+
     interface_metrics = {}
     for item in _items(payload.get("interface_metrics")):
         if isinstance(item, dict):
@@ -371,13 +395,14 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             except (KeyError, TypeError, ValueError):
                 continue
             if idx not in routes or metric < routes[idx]["metric"]:
-                interface_metric = int(item.get("InterfaceMetric", interface_metrics.get(idx, 0)) or 0)
+                raw_interface_metric = item.get("InterfaceMetric", interface_metrics.get(idx))
+                interface_metric = int(raw_interface_metric) if raw_interface_metric is not None else None
                 routes[idx] = {
                     "interface_index": idx,
                     "gateway": str(item.get("NextHop") or ""),
                     "metric": metric,
                     "interface_metric": interface_metric,
-                    "effective_metric": metric + interface_metric,
+                    "effective_metric": metric + interface_metric if interface_metric is not None else None,
                 }
 
     adapters, vpn_indexes = [], set()
@@ -399,11 +424,11 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             "wintun", "wireguard", "tap-windows", "openvpn", "tailscale",
             "zerotier", "sing-box", "clash", "nordlynx", "protonvpn",
             "mullvad", "windscribe", "surfshark", "expressvpn", "ivpn",
-            "private internet access", "outline",
+            "private internet access", "outline", "happ tunnel", "radmin vpn", "famatech",
         ) if m in description.lower()]
         if re.search(r"\b(?:tun|tap)\b", description, flags=re.IGNORECASE):
             markers.append("TUN/TAP")
-        likely = virtual and bool(markers)
+        likely = bool(markers) and (virtual or str(item.get("Status") or "").lower() == "up")
         if likely and str(item.get("Status") or "").lower() == "up":
             vpn_indexes.add(idx)
         route = routes.get(idx)
@@ -412,15 +437,27 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             for gateway in _items(config.get(field)):
                 if isinstance(gateway, dict) and gateway.get("NextHop"):
                     gateways.append(str(gateway["NextHop"]))
+        indexed_addresses = addresses_by_interface.get(idx, {4: [], 6: []})
+        ipv4_addresses = _valid_addresses(config.get("IPv4Address"), 4)
+        ipv6_addresses = _valid_addresses(config.get("IPv6Address"), 6)
+        for address in indexed_addresses[4]:
+            if address not in ipv4_addresses:
+                ipv4_addresses.append(address)
+        for address in indexed_addresses[6]:
+            if address not in ipv6_addresses:
+                ipv6_addresses.append(address)
         dns = _valid_any_ip_addresses(config.get("DNSServer")) + _valid_any_ip_addresses(config.get("DNSServerIPv6"))
+        for address in dns_by_interface.get(idx, []):
+            if address not in dns:
+                dns.append(address)
         adapters.append({
             "name": name, "description": description, "interface_index": idx,
             "status": str(item.get("Status") or "Unknown"),
             "mac_address": item.get("MacAddress"), "link_speed": item.get("LinkSpeed"),
             "media_type": item.get("MediaType"), "physical_media_type": item.get("PhysicalMediaType"),
             "is_virtual": virtual,
-            "ipv4_addresses": _valid_addresses(config.get("IPv4Address"), 4),
-            "ipv6_addresses": _valid_addresses(config.get("IPv6Address"), 6),
+            "ipv4_addresses": ipv4_addresses,
+            "ipv6_addresses": ipv6_addresses,
             "gateways": gateways, "dns_servers": dns,
             "is_default_route": route is not None,
             "route_metric": route["metric"] if route else None,
@@ -451,8 +488,14 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
         vpn_status, confidence = "unknown", "none"
         vpn_message = "Недостаточно данных для определения состояния VPN."
 
-    default_routes = sorted(routes.values(), key=lambda r: r["effective_metric"])
-    primary_default_route = default_routes[0] if default_routes else None
+    default_routes = sorted(
+        routes.values(),
+        key=lambda r: (r["effective_metric"] is None, r["effective_metric"] if r["effective_metric"] is not None else 0),
+    )
+    metrics_complete = bool(default_routes) and all(r["effective_metric"] is not None for r in default_routes)
+    primary_default_route = (
+        default_routes[0] if len(default_routes) == 1 or metrics_complete else None
+    )
     for adapter in adapters:
         adapter["is_primary_default_route"] = bool(
             primary_default_route
@@ -489,20 +532,23 @@ def get_network_interfaces() -> dict[str, Any]:
     """Collect Windows adapter metadata, addresses, DNS, routes, and VPN sessions."""
     command = r"""
 $ErrorActionPreference = 'Stop'
-$adapters = @(); $configurations = @(); $routes = @(); $interfaceMetrics = @(); $vpnConnections = @()
+$adapters = @(); $configurations = @(); $routes = @(); $interfaceMetrics = @(); $vpnConnections = @(); $ipAddresses = @(); $dnsServers = @()
 $errors = @()
 try { $adapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,Status,MacAddress,LinkSpeed,MediaType,PhysicalMediaType,Virtual,HardwareInterface) } catch { $errors += $_.Exception.Message }
 try { $configurations = @(Get-NetIPConfiguration -All | Select-Object InterfaceIndex,InterfaceAlias,IPv4Address,IPv6Address,IPv4DefaultGateway,IPv6DefaultGateway,DNSServer) } catch { $errors += $_.Exception.Message }
 try { $routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Select-Object InterfaceIndex,NextHop,RouteMetric) } catch { $errors += $_.Exception.Message }
 try { $interfaceMetrics = @(Get-NetIPInterface -AddressFamily IPv4 | Select-Object InterfaceIndex,InterfaceMetric) } catch { $errors += $_.Exception.Message }
+try { $ipAddresses = @(Get-NetIPAddress -ErrorAction Stop | Where-Object { $_.AddressState -eq 'Preferred' -and $_.IPAddress -notlike '169.254*' } | Select-Object InterfaceIndex,IPAddress,AddressFamily) } catch { $errors += $_.Exception.Message }
+try { $dnsServers = @(Get-DnsClientServerAddress -ErrorAction Stop | Where-Object { $_.ServerAddresses.Count -gt 0 } | Select-Object InterfaceIndex,AddressFamily,ServerAddresses) } catch { $errors += $_.Exception.Message }
 $collectionError = ($errors -join '; ')
 try { $vpnConnections = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType) } catch {}
 try { $vpnConnections += @(Get-VpnConnection -AllUserConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType) } catch {}
-[PSCustomObject]@{ adapters=$adapters; configurations=$configurations; default_routes=$routes; interface_metrics=$interfaceMetrics; vpn_connections=$vpnConnections; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
+[PSCustomObject]@{ adapters=$adapters; configurations=$configurations; ip_addresses=$ipAddresses; dns_servers=$dnsServers; default_routes=$routes; interface_metrics=$interfaceMetrics; vpn_connections=$vpnConnections; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
 """
     try:
+        utf8_command = "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); " + command
         completed = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", utf8_command],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=8.0, check=False,
         )
