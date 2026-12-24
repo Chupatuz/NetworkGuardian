@@ -306,5 +306,14 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertEqual(result["vpn"]["traffic_through_vpn"], "no")
 
 
+    def test_partial_interface_snapshot_does_not_claim_vpn_is_off(self):
+        result = parse_network_snapshot({
+            "adapters": [], "configurations": [], "default_routes": [],
+            "vpn_connections": [], "collection_error": "Get-NetAdapter failed",
+        })
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["vpn"]["status"], "unknown")
+
+
 if __name__ == "__main__":
     unittest.main()
