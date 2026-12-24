@@ -351,7 +351,7 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertEqual(adapter["ipv6_addresses"], ["2001:db8::10"])
         self.assertEqual(adapter["dns_servers"], ["8.8.8.8", "2001:4860:4860::8888"])
 
-    def test_get_netroute_effective_metric_selects_happ_when_interface_metric_is_null(self):
+    def test_missing_interface_metric_keeps_competing_default_routes_unknown(self):
         result = parse_network_snapshot({
             "adapters": [
                 {"Name": "Tunnel", "InterfaceDescription": "Happ Tunnel", "ifIndex": 39,
@@ -364,11 +364,11 @@ class DiagnosticCoreTests(unittest.TestCase):
             "configurations": [],
             "default_routes": [
                 {"InterfaceIndex": 39, "NextHop": "0.0.0.0", "RouteMetric": 0,
-                 "InterfaceMetric": None, "EffectiveMetric": 0},
+                 "InterfaceMetric": None},
                 {"InterfaceIndex": 8, "NextHop": "192.0.2.1", "RouteMetric": 0,
-                 "InterfaceMetric": 25, "EffectiveMetric": 25},
+                 "InterfaceMetric": 25},
                 {"InterfaceIndex": 9, "NextHop": "26.0.0.1", "RouteMetric": 9256,
-                 "InterfaceMetric": 1, "EffectiveMetric": 9257},
+                 "InterfaceMetric": 1},
             ],
             "interface_metrics": [
                 {"InterfaceIndex": 39, "InterfaceMetric": None},
@@ -377,13 +377,31 @@ class DiagnosticCoreTests(unittest.TestCase):
             ],
             "vpn_connections": [],
         })
-        self.assertEqual(result["primary_default_route"]["interface_index"], 39)
-        self.assertEqual(result["primary_default_route"]["interface_metric"], None)
-        self.assertEqual(result["primary_default_route"]["effective_metric"], 0)
-        self.assertEqual(result["vpn"]["traffic_through_vpn"], "yes")
-        self.assertTrue(result["adapters"][0]["is_primary_default_route"])
+        self.assertIsNone(result["primary_default_route"])
+        self.assertIsNone(result["default_routes"][0]["effective_metric"])
+        self.assertEqual(result["vpn"]["traffic_through_vpn"], "unknown")
 
-    def test_network_interface_collection_requests_effective_route_metric(self):
+    def test_effective_metric_display_field_is_not_treated_as_a_cim_property(self):
+        result = parse_network_snapshot({
+            "adapters": [
+                {"Name": "Tunnel", "InterfaceDescription": "Happ Tunnel", "ifIndex": 39,
+                 "Status": "Up", "Virtual": True, "HardwareInterface": False},
+                {"Name": "Ethernet", "InterfaceDescription": "Ethernet Controller", "ifIndex": 8,
+                 "Status": "Up", "Virtual": False, "HardwareInterface": True},
+            ],
+            "configurations": [],
+            "default_routes": [
+                {"InterfaceIndex": 39, "NextHop": "0.0.0.0", "RouteMetric": 0,
+                 "InterfaceMetric": None, "EffectiveMetric": 0},
+                {"InterfaceIndex": 8, "NextHop": "192.0.2.1", "RouteMetric": 0,
+                 "InterfaceMetric": 25, "EffectiveMetric": 25},
+            ],
+            "vpn_connections": [],
+        })
+        self.assertEqual(result["ipv4_routing"]["default_route_analysis"]["status"], "unknown")
+        self.assertIsNone(result["primary_default_route"])
+
+    def test_network_interface_collection_requests_real_route_and_interface_metrics(self):
         import json
 
         payload = {
@@ -399,6 +417,8 @@ class DiagnosticCoreTests(unittest.TestCase):
         command = run.call_args.args[0][-1]
         self.assertIn("Find-NetRoute -RemoteIPAddress", command)
         self.assertIn("Get-NetRoute -AddressFamily IPv4 |", command)
+        self.assertIn("RouteMetric,InterfaceMetric", command)
+        self.assertNotIn("EffectiveMetric", command)
 
     def test_happ_tunnel_adapter_is_recognized_as_likely_vpn(self):
         result = parse_network_snapshot({
@@ -577,6 +597,46 @@ class DiagnosticCoreTests(unittest.TestCase):
         })
         self.assertEqual(result["vpn"]["status"], "unknown")
 
+
+    def test_unmapped_active_windows_profile_keeps_route_use_unknown(self):
+        result = parse_network_snapshot({
+            "adapters": [
+                {"Name": "Tunnel", "InterfaceDescription": "Wintun Tunnel", "ifIndex": 42,
+                 "Status": "Up", "Virtual": True, "HardwareInterface": False},
+                {"Name": "Ethernet", "InterfaceDescription": "Ethernet Controller", "ifIndex": 7,
+                 "Status": "Up", "Virtual": False, "HardwareInterface": True},
+            ],
+            "configurations": [],
+            "default_routes": [
+                {"InterfaceIndex": 7, "NextHop": "192.0.2.1", "RouteMetric": 1,
+                 "InterfaceMetric": 1},
+            ],
+            "vpn_connections": [
+                {"Name": "Corporate VPN", "ConnectionStatus": "Connected"},
+            ],
+        })
+        self.assertEqual(result["vpn"]["status"], "confirmed")
+        self.assertFalse(result["vpn"]["mapped_windows_profiles"][0]["interface_match"])
+        self.assertEqual(result["vpn"]["traffic_through_vpn"], "unknown")
+
+    def test_unverified_profile_interface_index_is_not_used_for_route_matching(self):
+        result = parse_network_snapshot({
+            "adapters": [
+                {"Name": "Ethernet", "InterfaceDescription": "Ethernet Controller", "ifIndex": 7,
+                 "Status": "Up", "Virtual": False, "HardwareInterface": True},
+            ],
+            "configurations": [],
+            "default_routes": [
+                {"InterfaceIndex": 7, "NextHop": "192.0.2.1", "RouteMetric": 1,
+                 "InterfaceMetric": 1},
+            ],
+            "vpn_connections": [
+                {"Name": "Corporate VPN", "ConnectionStatus": "Connected", "InterfaceIndex": 99},
+            ],
+        })
+        self.assertEqual(result["vpn"]["status"], "confirmed")
+        self.assertIsNone(result["vpn"]["mapped_windows_profiles"][0]["interface_index"])
+        self.assertEqual(result["vpn"]["traffic_through_vpn"], "unknown")
 
 if __name__ == "__main__":
     unittest.main()

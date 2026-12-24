@@ -407,19 +407,17 @@ def _parse_network_snapshot_legacy(payload: Any) -> dict[str, Any]:
             except (KeyError, TypeError, ValueError):
                 continue
             metric = _optional_int(item.get("RouteMetric"))
-            if metric is None:
-                metric = 2**31 - 1
 
             raw_interface_metric = item.get("InterfaceMetric")
             if raw_interface_metric is None:
                 raw_interface_metric = interface_metrics.get(idx)
             interface_metric = _optional_int(raw_interface_metric)
 
-            # Get-NetRoute may expose EffectiveMetric even when the separate
-            # Get-NetIPInterface query reports InterfaceMetric as null.
-            effective_metric = _optional_int(item.get("EffectiveMetric"))
-            if effective_metric is None and interface_metric is not None:
-                effective_metric = metric + interface_metric
+            effective_metric = (
+                metric + interface_metric
+                if metric is not None and interface_metric is not None
+                else None
+            )
 
             candidate = {
                 "interface_index": idx,
@@ -431,11 +429,13 @@ def _parse_network_snapshot_legacy(payload: Any) -> dict[str, Any]:
             previous = routes.get(idx)
             candidate_key = (
                 candidate["effective_metric"] is None,
-                candidate["effective_metric"] if candidate["effective_metric"] is not None else candidate["metric"],
+                candidate["effective_metric"] if candidate["effective_metric"] is not None
+                else candidate["metric"] if candidate["metric"] is not None else 2**63 - 1,
             )
             previous_key = (
                 previous["effective_metric"] is None,
-                previous["effective_metric"] if previous["effective_metric"] is not None else previous["metric"],
+                previous["effective_metric"] if previous["effective_metric"] is not None
+                else previous["metric"] if previous["metric"] is not None else 2**63 - 1,
             ) if previous else None
             if previous is None or candidate_key < previous_key:
                 routes[idx] = candidate
@@ -567,9 +567,7 @@ def _parse_network_snapshot_legacy(payload: Any) -> dict[str, Any]:
 
 
 def _route_metric(route: dict[str, Any]) -> int | None:
-    effective = _optional_int(route.get("EffectiveMetric"))
-    if effective is not None:
-        return effective
+    """Return a comparable metric only when both real CIM metrics are present."""
     route_metric = _optional_int(route.get("RouteMetric"))
     interface_metric = _optional_int(route.get("InterfaceMetric"))
     if route_metric is None or interface_metric is None:
@@ -599,21 +597,29 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     mapped_profiles = []
     for profile in active_profiles:
         profile_name = str(profile.get("Name") or "VPN")
-        profile_index = _optional_int(profile.get("InterfaceIndex"))
+        supplied_index = _optional_int(profile.get("InterfaceIndex"))
+        profile_index = supplied_index if supplied_index in adapter_by_index else None
+        mapping_method = "profile_interface_index" if profile_index is not None else None
         if profile_index is None:
+            profile_key = profile_name.casefold()
             for index, adapter in adapter_by_index.items():
                 alias = str(configs.get(index, {}).get("InterfaceAlias") or "")
-                if profile_name.casefold() in {
-                    str(adapter.get("name", "")).casefold(), alias.casefold()
-                }:
+                adapter_name = str(adapter.get("name", "")).casefold()
+                if profile_key and profile_key in {adapter_name, alias.casefold()}:
                     profile_index = index
+                    mapping_method = "exact_profile_name_or_alias"
                     break
         if profile_index is not None:
             vpn_indexes.add(profile_index)
         mapped_profiles.append({
-            "name": profile_name, "interface_index": profile_index,
+            "name": profile_name,
+            "interface_index": profile_index,
             "interface_match": profile_index is not None,
+            "mapping_method": mapping_method,
         })
+    has_unmapped_active_profiles = any(
+        not profile["interface_match"] for profile in mapped_profiles
+    )
 
     if active_profiles:
         vpn_status, source, confidence = "confirmed", "windows_vpn_profile", "high"
@@ -633,9 +639,9 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
         for item in _items(payload.get("interface_metrics"))
         if isinstance(item, dict) and _optional_int(item.get("InterfaceIndex")) is not None
     }
-    all_routes = [r for r in _items(payload.get("ipv4_routes")) if isinstance(r, dict)]
+    all_routes = [dict(r) for r in _items(payload.get("ipv4_routes")) if isinstance(r, dict)]
     if not all_routes:
-        all_routes = [r for r in _items(payload.get("default_routes")) if isinstance(r, dict)]
+        all_routes = [dict(r) for r in _items(payload.get("default_routes")) if isinstance(r, dict)]
     for route in all_routes:
         route["DestinationPrefix"] = str(route.get("DestinationPrefix") or "0.0.0.0/0")
         index = _optional_int(route.get("InterfaceIndex"))
@@ -745,16 +751,24 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             "destination": str(payload.get("find_net_route_destination") or "1.1.1.1"),
             "interface_index": None, "message": "Результат Find-NetRoute недоступен.",
         }
-    find_traffic = (
-        "yes" if find_route["interface_index"] in vpn_indexes
-        else "no" if find_route["interface_index"] is not None and vpn_indexes
+    def classify_route_vpn_use(interface_index: int | None) -> str:
+        if interface_index is None:
+            return "unknown"
+        if interface_index in vpn_indexes:
+            return "yes"
+        # An active Windows VPN profile without a verified adapter mapping may
+        # be the route in use; do not turn a missing correlation into "no".
+        if has_unmapped_active_profiles:
+            return "unknown"
+        return "no" if vpn_indexes else "unknown"
+
+    find_traffic = classify_route_vpn_use(find_route["interface_index"])
+    find_route["traffic_through_detected_vpn"] = find_traffic
+    table_traffic = (
+        classify_route_vpn_use(ipv4_selection.get("selected_interface_index"))
+        if ipv4_selection.get("status") == "selected"
         else "unknown"
     )
-    find_route["traffic_through_detected_vpn"] = find_traffic
-    if ipv4_selection.get("status") == "selected" and vpn_indexes:
-        table_traffic = "yes" if ipv4_selection["selected_interface_index"] in vpn_indexes else "no"
-    else:
-        table_traffic = "unknown"
     table_traffic_message = {
         "yes": "Анализ таблицы маршрутов указывает на VPN-интерфейс.",
         "no": "Выбранный маршрут таблицы не использует обнаруженный VPN-интерфейс.",
@@ -810,7 +824,8 @@ def get_network_interfaces() -> dict[str, Any]:
     """Collect Windows adapter metadata, addresses, DNS, routes, and VPN sessions."""
     command = r"""
 $ErrorActionPreference = 'Stop'
-$adapters = @(); $configurations = @(); $routes = @(); $ipv4Routes = @(); $findNetRoute = $null; $interfaceMetrics = @(); $vpnConnections = @(); $ipAddresses = @(); $dnsServers = @(); $vpnCollectionSucceeded = $false
+$adapters = @(); $configurations = @(); $routes = @(); $ipv4Routes = @(); $findNetRoute = $null; $interfaceMetrics = @(); $vpnConnections = @(); $ipAddresses = @(); $dnsServers = @()
+$userVpnQuerySucceeded = $false; $allUserVpnQuerySucceeded = $false; $vpnCollectionSucceeded = $false
 $errors = @()
 try { $adapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,Status,MacAddress,LinkSpeed,MediaType,PhysicalMediaType,Virtual,HardwareInterface) } catch { $errors += $_.Exception.Message }
 try { $configurations = @(Get-NetIPConfiguration -All | Select-Object InterfaceIndex,InterfaceAlias,IPv4Address,IPv6Address,IPv4DefaultGateway,IPv6DefaultGateway,DNSServer) } catch { $errors += $_.Exception.Message }
@@ -821,8 +836,9 @@ try { $interfaceMetrics = @(Get-NetIPInterface -AddressFamily IPv4 | Select-Obje
 try { $ipAddresses = @(Get-NetIPAddress -ErrorAction Stop | Where-Object { $_.AddressState -eq 'Preferred' -and $_.IPAddress -notlike '169.254*' } | Select-Object InterfaceIndex,IPAddress,AddressFamily) } catch { $errors += $_.Exception.Message }
 try { $dnsServers = @(Get-DnsClientServerAddress -ErrorAction Stop | Where-Object { $_.ServerAddresses.Count -gt 0 } | Select-Object InterfaceIndex,AddressFamily,ServerAddresses) } catch { $errors += $_.Exception.Message }
 $collectionError = ($errors -join '; ')
-try { $vpnConnections = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType,InterfaceIndex); $vpnCollectionSucceeded = $true } catch {}
-try { $vpnConnections += @(Get-VpnConnection -AllUserConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType,InterfaceIndex); $vpnCollectionSucceeded = $true } catch {}
+try { $vpnConnections = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType,InterfaceIndex); $userVpnQuerySucceeded = $true } catch {}
+try { $vpnConnections += @(Get-VpnConnection -AllUserConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType,InterfaceIndex); $allUserVpnQuerySucceeded = $true } catch {}
+$vpnCollectionSucceeded = $userVpnQuerySucceeded -and $allUserVpnQuerySucceeded
 [PSCustomObject]@{ adapters=$adapters; configurations=$configurations; ip_addresses=$ipAddresses; dns_servers=$dnsServers; default_routes=$routes; ipv4_routes=$ipv4Routes; find_net_route=$findNetRoute; find_net_route_destination='1.1.1.1'; interface_metrics=$interfaceMetrics; vpn_connections=$vpnConnections; vpn_collection_succeeded=$vpnCollectionSucceeded; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
 """
     try:

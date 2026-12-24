@@ -1,88 +1,73 @@
 # PROJECT STATUS
 
 **Project:** Network Guardian  
-**Date:** 2026-12-24  
-**Current stage:** QUEST 003 — Network Interface & VPN Detection (implemented in development branch; owner verification pending)  
-**Active development branch:** `dev/quest-001-diagnostic-core`
+**Date:** 2026-12-25  
+**Current stage:** QUEST 004.1 — Correctness & Documentation (implementation committed; owner verification pending)  
+**Active development branch:** `dev/quest-001-diagnostic-core`  
+**Latest base before this work:** `e11b69581f316fff0fd7a7588c38fc14da153370`
 
 ## Implemented
 
 ### Diagnostic core
 - Windows IPv4 default gateway and local IPv4 detection.
 - Gateway ICMP check with safe interpretation.
-- External TCP connectivity check and repeated TCP setup-time sample.
-- System DNS resolution and common error classification.
-- Windows per-interface IPv4 DNS server discovery using PowerShell.
-- Independent DNS A-record query to Cloudflare `1.1.1.1` over UDP/53.
-- DNS response parsing and system/independent answer comparison.
-- HTTPS/TLS handshake, HTTP response status, and bounded Windows route tracing.
+- External TCP connectivity and repeated TCP setup-time samples.
+- System DNS resolution, configured DNS servers, independent Cloudflare UDP/53 A query, and answer comparison.
+- HTTPS/TLS, HTTP status, and bounded Windows traceroute.
 - Human-readable and JSON reports.
 
-### Windows interface — initial implementation
-- PySide6 dependency declared in `requirements.txt`.
-- Separate desktop launcher: `python gui.py`.
-- Main window with domain input and Run Diagnostics action.
-- Diagnostic work runs in a QThread, outside the UI thread.
-- Overview cards for internet, DNS, website, and gateway results.
-- Expert tab displays the complete JSON report.
-- DNS interface names and configured servers are visible in the overview and expert report.
-- Dedicated «Сеть и VPN» tab lists Windows adapters, status, virtual/hardware hints, IP addresses, DNS, gateways, and default-route information.
-- VPN status uses active Windows VPN profiles and multiple adapter metadata signals, including known tunnel-driver descriptions; interface names alone are not treated as proof.
-- IP addresses and DNS are collected independently by interface index using Get-NetIPAddress and Get-DnsClientServerAddress, avoiding dependence on nested Get-NetIPConfiguration serialization.
-- PowerShell redirected output explicitly uses UTF-8 so non-ASCII interface names are preserved.
-- Default-route selection is withheld when multiple candidate routes have no comparable effective metrics; on-link next hops are identified as such. Windows `EffectiveMetric` is read directly from `Get-NetRoute`, so a null `InterfaceMetric` does not discard an available effective metric.
-- QUEST 004 supersedes the earlier single-default-route metric inference: VPN state, `/0` analysis, split `/1` analysis, and destination-specific `Find-NetRoute` are now separate results.
-- Existing `python main.py` and `python main.py --json` entry points are unchanged.
+### Windows GUI
+- PySide6 GUI with target input, overview cards, background QThread diagnostics, expert JSON, and «Сеть и VPN» tab.
+- The owner previously confirmed that the GUI window opens.
+- Full end-to-end GUI verification after QUEST 003/004 changes remains pending.
 
-## Latest owner verification of diagnostic core
+### Network interfaces and VPN
+- Windows adapters, addresses, DNS, gateways, default routes, and IPv4 routes are collected and joined by interface index.
+- VPN state is independent from route selection: `confirmed`, `likely_active`, `not_detected`, or `unknown`.
+- Active Windows VPN profiles are mapped only to an existing adapter by an explicit verified interface index or exact profile-name/alias match.
+- A connected Windows profile can remain `confirmed` while route use remains `unknown` if its adapter cannot be mapped.
+- VPN profile enumeration is considered complete only when both per-user and all-user queries succeed. A positive connected result from either query is still evidence of an active profile.
+- IPv4 route analysis reports /0, a split /1 pair, and destination-specific Find-NetRoute for 1.1.1.1 separately.
 
-**Environment:** Windows 10 / Python 3.14.7  
-**Date:** 2026-12-24
+## Route metric rules
 
-- Unit tests: **20/20 passed** in the owner's latest run before QUEST 003 additions. The expanded suite has not yet been run by the owner.
-- External TCP: succeeded.
-- TCP stability sample: 5/5 successful.
-- System DNS and independent Cloudflare UDP/53 DNS query both succeeded and returned the same two IPv4 addresses for `example.com`.
-- DNS comparison: `same`.
-- HTTPS/TLS: TLSv1.3.
-- HTTP: 200 OK.
+- Multiple /0 routes are compared only when both `RouteMetric` and `InterfaceMetric` are present for every candidate.
+- Effective metric is calculated as their sum; missing values are not replaced with zero or a sentinel.
+- A tie or incomplete metrics yields `unknown`.
+- The implementation does not rely on `EffectiveMetric` shown by PowerShell formatting: it is not guaranteed to be a property of the underlying `MSFT_NetRoute` CIM object.
+- Find-NetRoute is a separate Windows decision for 1.1.1.1 and does not prove all destinations use the same interface or prove successful VPN egress.
+
+## Owner verification
+
+**Environment:** Windows 10 / Python 3.14.7.
+
+- The original 20-test suite passed on the owner's machine before QUEST 003/004 changes.
+- The expanded suite has not yet been run by the owner.
+- The owner previously reported successful TCP, DNS, TLS 1.3, and HTTP 200 in a live diagnostic run.
 - Gateway ping did not receive a reply in that run; this alone is not evidence of gateway failure.
-- The owner reported configured DNS on both a VPN/tunnel interface and an Ethernet interface. The report alone does not establish which interface Windows selected for the system DNS lookup.
+- No local IP addresses or private interface identifiers are stored in public project documentation.
 
-No local IP addresses or private network identifiers are recorded here.
+## Current limitations
 
-## Measurement limits and interpretation
-
-- TCP setup timings are not ICMP round-trip time or packet-loss measurements.
-- Five attempts are only a short sample.
-- A partial traceroute result is not a complete end-to-end route map.
-- Missing traceroute replies do not prove a network fault.
-- Different DNS answers can be normal because of CDNs and geographic routing.
-- Interface names and DNS settings are not sufficient by themselves to prove VPN state or route selection.
-- Third-party VPN detection remains heuristic; «VPN не обнаружен» is not proof that no VPN or proxy is active.
-- Route-use reporting currently evaluates the selected IPv4 default route, not every destination and not IPv6. If route metrics are incomplete across multiple candidates, the selected route remains unknown.
-- No conclusion about censorship or blocking is made from one failed check.
-
-## Verification status
-
-The owner previously confirmed that the PySide6 GUI opens and that the original 20-test suite passes. Running a complete diagnostic from the GUI, confirming responsiveness, and checking the new QUEST 003 interface/VPN tab remain pending. The initial QUEST 003 GUI report exposed missing IP/DNS fields, broken Cyrillic display, and an unrecognized tunnel adapter. Those collection issues were corrected. A subsequent owner route-table report showed that Windows exposes `EffectiveMetric` even when `Get-NetIPInterface.InterfaceMetric` is null; the parser now consumes that value directly. The expanded tests and corrected GUI output have not yet been run on the owner's machine.
+- Third-party VPN detection is heuristic; absence of a detected adapter is not proof that no VPN or proxy is active.
+- A Windows VPN profile without an adapter mapping cannot be correlated to route selection.
+- /0 table analysis does not cover every destination; Find-NetRoute currently checks only 1.1.1.1.
+- IPv6 route selection, local HTTP/SOCKS proxy detection, DNS/WebRTC leak checks, and external VPN egress verification are deferred.
+- Collection is sequential in one PowerShell process; a network change during collection can still produce a mixed-time snapshot. Snapshot-consistency hardening is a separate follow-up task.
 
 ## Next action
 
-Pull the latest development branch, run the expanded unit suite, launch the GUI, and inspect «Сеть и VPN». Confirm that addresses/DNS are populated, Russian adapter names are readable, the tunnel adapter is marked as likely VPN, and the selected route matches Windows `EffectiveMetric` values (including zero).
+Pull the development branch and run:
 
-Deferred Testing-stage work: DNS SERVFAIL/refused and malformed-packet tests, IPv6/AAAA support, offline behavior, and direct UDP/53 blocked scenarios.
+```bat
+cd /d E:\GitHub\NetworkGuardian
+python -m compileall -q src tests
+python -m unittest discover -s tests -v
+python gui.py
+```
 
+Then inspect «Сеть и VPN» and provide the complete test output plus any unexpected GUI/PowerShell results. Do not start the next planned feature until this verification is complete.
 
-## QUEST 004 — VPN state and IPv4 route analysis
+## Verification boundary
 
-Implemented in the development branch; Windows owner verification pending.
-
-- VPN state is independent from route selection: `confirmed` (active Windows VPN profile), `likely_active` (active recognized virtual tunnel adapter), `not_detected`, or `unknown` when collection is incomplete.
-- Active Windows VPN profiles are mapped to adapter interface indexes using an explicit profile index when available, otherwise matching the profile name to the adapter/interface alias.
-- IPv4 route reporting separates default `/0` analysis, a complete split-tunnel `/1` pair, and `Find-NetRoute` for the diagnostic destination `1.1.1.1`.
-- The collector filters the mixed `Find-NetRoute` output to the `MSFT_NetRoute` CIM object and does not mistake the accompanying IP-address object for a route.
-- A complete `/1` pair is treated as more specific than `/0`; ties and incomplete metrics remain `unknown`.
-- Local HTTP/SOCKS proxy detection, DNS/WebRTC leak checks, IPv6 route analysis, and external VPN egress verification are intentionally deferred.
-
-The automated fixture suite was expanded. No claim is made that the code has been run on the owner's Windows machine; owner verification remains pending.
+The GitHub CI workflow validates Python compilation and the unit suite on a clean Windows runner. It cannot verify the owner's actual adapters, VPN core, routing table, or local GUI behavior.

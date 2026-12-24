@@ -312,6 +312,22 @@ class MainWindow(QMainWindow):
             "",
             "СЕТЕВЫЕ ИНТЕРФЕЙСЫ",
         ]
+        mapped_profiles = vpn.get("mapped_windows_profiles", [])
+        if mapped_profiles:
+            interface_lines.extend(["", "СОПОСТАВЛЕНИЕ WINDOWS VPN-ПРОФИЛЕЙ"])
+            for profile in mapped_profiles:
+                mapped_index = profile.get("interface_index")
+                if profile.get("interface_match"):
+                    interface_lines.append(
+                        f'{profile.get("name", "VPN")}: интерфейс №{mapped_index} '
+                        f'({profile.get("mapping_method") or "сопоставлен"})'
+                    )
+                else:
+                    interface_lines.append(
+                        f'{profile.get("name", "VPN")}: интерфейс не сопоставлен; '
+                        "использование этого профиля в маршруте не подтверждено."
+                    )
+
         if interfaces.get("status") not in {"ok", "partial"}:
             interface_lines.append(interfaces.get("message", "Не удалось получить сведения об интерфейсах."))
         else:

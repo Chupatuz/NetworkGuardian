@@ -57,21 +57,21 @@
 
 ## QUEST 003 — Network Interface & VPN Detection
 
-**Status: IMPLEMENTED; route-metric correction committed; owner re-test pending.**
+**Status: IMPLEMENTED IN DEVELOPMENT BRANCH; expanded owner verification pending.**
 
 - [x] Collect Windows adapter metadata, virtual/hardware hints, interface status, IP addresses, DNS, and gateways.
 - [x] Read IP addresses and DNS servers independently by interface index instead of relying only on nested Get-NetIPConfiguration objects.
 - [x] Set PowerShell redirected output to UTF-8 to preserve non-ASCII interface names.
 - [x] Recognize additional VPN driver descriptions while retaining confidence-based classification.
 - [x] Avoid choosing an arbitrary default route when multiple candidates lack comparable interface metrics.
-- [x] Read IPv4 default routes including Windows `EffectiveMetric`; use it preferentially and fall back to route + interface metrics only when both are available.
+- [x] Read IPv4 route and interface metrics separately; compare multiple routes only when both `RouteMetric` and `InterfaceMetric` are available.
 - [x] Read active Windows VPN profiles when the cmdlets are available.
 - [x] Classify VPN using multiple signals and confidence labels; interface name alone is not sufficient.
 - [x] Separate VPN connection state from whether the selected default route uses a detected VPN adapter.
 - [x] Add a dedicated «Сеть и VPN» GUI tab.
-- [x] Add parser and collection tests for VPN adapters, false positives, active Windows VPN profiles, partial data, and Windows `EffectiveMetric` handling.
+- [x] Add parser and collection tests for VPN adapters, false positives, active Windows VPN profiles, partial data, and missing/incomparable route metrics.
 - [ ] Verify the corrective pass on the owner's Windows machine: IP/DNS should populate, Russian names should render correctly, and the tunnel should be classified as likely VPN.
-- [ ] Verify on the owner's Windows machine that the selected route matches `Get-NetRoute` `EffectiveMetric` values (including a valid zero metric); ambiguous metrics must remain unknown.
+- [ ] Verify on the owner's Windows machine that /0 selection agrees with the actual route/interface metrics; when a required metric is null, multiple candidates must remain unknown.
 - [ ] Re-run all unit tests and confirm GUI responsiveness during a complete diagnostic run.
 
 ## Later improvements
@@ -89,7 +89,7 @@
 
 - [x] Separate VPN state from route-use analysis.
 - [x] Define `confirmed`, `likely_active`, `not_detected`, and `unknown` outcomes with evidence source.
-- [x] Map active Windows VPN profiles to interface indexes when profile name/alias or an explicit index is available.
+- [x] Map active Windows VPN profiles only to an existing adapter by a verified index or exact profile-name/alias match; keep route correlation unknown when an active profile is unmapped.
 - [x] Collect all IPv4 routes and a normalized `Find-NetRoute` result for `1.1.1.1`.
 - [x] Filter the mixed `Find-NetRoute` output to the `MSFT_NetRoute` object.
 - [x] Report `/0`, split `/1` pair, and destination-specific `Find-NetRoute` independently.
@@ -97,5 +97,23 @@
 - [x] Add deterministic fixture tests for no VPN, Windows VPN, third-party tunnel, Ethernet default route, split `/1`, and ambiguous metrics.
 - [ ] Owner verification on Windows 10: run expanded unit tests and inspect GUI report.
 - [ ] Confirm `Find-NetRoute` collection output on the owner's Windows build.
+- [ ] Confirm that both per-user and all-user VPN profile queries work on the owner's Windows installation.
 
 Deferred: HTTP/SOCKS proxy discovery, DNS/WebRTC leak checks, IPv6 route analysis, and external VPN egress verification.
+
+
+## QUEST 004.1 — Correctness & Documentation
+
+**Status: IMPLEMENTED IN DEVELOPMENT BRANCH; CI and owner verification pending.**
+
+- [x] Remove reliance on the formatted `EffectiveMetric` display field; compare only real route and interface metrics when both exist.
+- [x] Keep missing route metrics as missing rather than substituting a sentinel value.
+- [x] Verify a Windows VPN profile's interface index against the collected adapter list before using it for route correlation.
+- [x] Keep route/VPN correlation unknown when a connected Windows VPN profile cannot be mapped.
+- [x] Treat VPN profile enumeration as complete only when both per-user and all-user queries succeed; an active result from either scope still confirms an active profile.
+- [x] Add regression fixtures for uncorrelated profiles and misleading EffectiveMetric input.
+- [x] Align README, project status, handoff, and master specification with actual implementation and known limitations.
+- [x] Remove the byte-identical duplicate master-spec file while retaining one canonical document.
+- [x] Add Windows CI for compile checks and the unit suite.
+- [ ] Run the expanded unit suite on the owner's Windows 10 installation.
+- [ ] Inspect the GUI report and real PowerShell collection on the owner's machine.
