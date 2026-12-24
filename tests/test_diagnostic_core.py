@@ -70,8 +70,8 @@ class DiagnosticCoreTests(unittest.TestCase):
 
     def test_independent_dns_parses_a_record(self):
         transaction_id = 1234
-        question = bytes([7]) + b"example" + bytes([4]) + b"test\\x00" + struct.pack("!HH", 1, 1)
-        answer = b"\\xc0\\x0c" + struct.pack("!HHIH", 1, 1, 60, 4) + bytes([192, 0, 2, 10])
+        question = bytes([7]) + b"example" + bytes([4]) + b"test\x00" + struct.pack("!HH", 1, 1)
+        answer = b"\xc0\x0c" + struct.pack("!HHIH", 1, 1, 60, 4) + bytes([192, 0, 2, 10])
         packet = struct.pack("!HHHHHH", transaction_id, 0x8180, 1, 1, 0, 0) + question + answer
         with patch("src.network_guardian.diagnostic_core.secrets.randbelow", return_value=transaction_id), patch("src.network_guardian.diagnostic_core.socket.socket") as socket_class:
             sock = socket_class.return_value.__enter__.return_value
