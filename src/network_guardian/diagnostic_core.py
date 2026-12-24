@@ -354,7 +354,14 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             except (KeyError, TypeError, ValueError):
                 continue
             if idx not in routes or metric < routes[idx]["metric"]:
-                routes[idx] = {"interface_index": idx, "gateway": str(item.get("NextHop") or ""), "metric": metric}
+                interface_metric = int(item.get("InterfaceMetric", 0) or 0)
+                routes[idx] = {
+                    "interface_index": idx,
+                    "gateway": str(item.get("NextHop") or ""),
+                    "metric": metric,
+                    "interface_metric": interface_metric,
+                    "effective_metric": metric + interface_metric,
+                }
 
     adapters, vpn_indexes = [], set()
     for item in _items(payload.get("adapters")):
@@ -421,10 +428,11 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
         vpn_status, confidence = "unknown", "none"
         vpn_message = "Недостаточно данных для определения состояния VPN."
 
-    default_routes = sorted(routes.values(), key=lambda r: r["metric"])
-    if any(r["interface_index"] in vpn_indexes for r in default_routes):
+    default_routes = sorted(routes.values(), key=lambda r: r["effective_metric"])
+    primary_default_route = default_routes[0] if default_routes else None
+    if primary_default_route and primary_default_route["interface_index"] in vpn_indexes:
         traffic = "yes"
-    elif default_routes and vpn_indexes:
+    elif primary_default_route and vpn_indexes:
         traffic = "no"
     else:
         traffic = "unknown"
@@ -440,6 +448,7 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     return {
         "status": "partial" if collection_error else "ok",
         "adapters": adapters, "default_routes": default_routes,
+        "primary_default_route": primary_default_route,
         "collection_warning": str(collection_error) if collection_error else None,
         "vpn": {"status": vpn_status, "message": vpn_message, "confidence": confidence,
                 "active_connections": active_vpn, "traffic_through_vpn": traffic,
@@ -456,7 +465,7 @@ $adapters = @(); $configurations = @(); $routes = @(); $vpnConnections = @()
 try {
   $adapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,Status,MacAddress,LinkSpeed,MediaType,PhysicalMediaType,Virtual,HardwareInterface)
   $configurations = @(Get-NetIPConfiguration -All | Select-Object InterfaceIndex,InterfaceAlias,IPv4Address,IPv6Address,IPv4DefaultGateway,IPv6DefaultGateway,DNSServer)
-  $routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Select-Object InterfaceIndex,NextHop,RouteMetric)
+  $routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Select-Object InterfaceIndex,NextHop,RouteMetric,InterfaceMetric)
 } catch { $collectionError = $_.Exception.Message }
 try { $vpnConnections = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType) } catch {}
 try { $vpnConnections += @(Get-VpnConnection -AllUserConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType) } catch {}
