@@ -115,7 +115,7 @@ Deferred: HTTP/SOCKS proxy discovery, DNS/WebRTC leak checks, IPv6 route analysi
 - [x] Align README, project status, handoff, and master specification with actual implementation and known limitations.
 - [x] Remove the byte-identical duplicate master-spec file while retaining one canonical document.
 - [x] Add Windows CI for compile checks and the unit suite.
-- [x] GitHub Actions on Windows Server 2025 / Python 3.14.11: compile check passed; live PowerShell collector smoke-test returned `ok` (6 adapters); 47/47 unit tests passed (2026-12-24).
+- [x] GitHub Actions on Windows Server 2025 / Python 3.14.11: compile check passed; live PowerShell collector smoke-test returned `ok` (6 adapters); 47/47 unit tests passed for the previous baseline (2026-12-24).
 
 ### QUEST 004.1.1 — False-positive VPN classification
 - [x] Exclude Radmin VPN/Famatech overlay adapters from internet-tunnel detection.
@@ -123,6 +123,7 @@ Deferred: HTTP/SOCKS proxy discovery, DNS/WebRTC leak checks, IPv6 route analysi
 - [x] Ensure Teredo and generic WAN Miniports do not independently trigger VPN status.
 - [x] When no internet-VPN signal is detected and route selection is known, report route-through-detected-VPN as `no`.
 - [x] Add regression coverage for Radmin-only and mixed Radmin/Teredo/WAN Miniport/Ethernet snapshots.
+- [x] GitHub Actions for commit `32e2a06`: compile check, live Windows PowerShell collector smoke-test, and **48/48 unit tests passed** (2026-12-24).
 - [ ] Owner re-test with Radmin enabled and internet VPN disabled, then with Happ/Xray TUN enabled.
 - [ ] Run the expanded unit suite on the owner's Windows 10 installation.
 - [ ] Inspect the GUI report and real PowerShell collection on the owner's machine.

@@ -2,7 +2,7 @@
 
 **Project:** Network Guardian  
 **Date:** 2026-12-25  
-**Current stage:** QUEST 004.1.1 — VPN false-positive correction (implementation committed; owner verification pending)  
+**Current stage:** QUEST 004.1.1 — VPN false-positive correction (implementation committed; CI passed; owner verification pending)  
 **Active development branch:** `dev/quest-001-diagnostic-core`  
 **Latest base before this work:** `e11b69581f316fff0fd7a7588c38fc14da153370`
 
@@ -43,7 +43,7 @@
 **Owner environment:** Windows 10 / Python 3.14.7.
 
 - The original 20-test suite passed on the owner's machine before QUEST 003/004 changes.
-- GitHub Actions on Windows Server 2025 / Python 3.14.11: `compileall` passed, the live PowerShell collector smoke-test returned `status: ok` with 6 adapters, and **47/47 unit tests passed** for commit `e8e4fe9` (2026-12-24). The collector timeout is 20 seconds to tolerate cold Windows PowerShell/module startup.
+- GitHub Actions on Windows Server 2025 / Python 3.14.11: `compileall` passed, the live PowerShell collector smoke-test returned `status: ok` with 6 adapters, and **48/48 unit tests passed** for commit `32e2a06` (2026-12-24). The collector timeout is 20 seconds to tolerate cold Windows PowerShell/module startup.
 - The owner still needs to run the expanded suite locally and inspect the actual Windows VPN/route collection and GUI report.
 - The owner previously reported successful TCP, DNS, TLS 1.3, and HTTP 200 in a live diagnostic run.
 - Gateway ping did not receive a reply in that run; this alone is not evidence of gateway failure.

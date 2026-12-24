@@ -19,7 +19,7 @@ This file is the continuity note for continuing work. The repository and committ
 
 ## Current stage
 
-**QUEST 004.1 — Correctness & Documentation.** Implementation changes are in the development branch. Owner verification is pending. Do not begin the next feature until the owner runs the expanded tests and checks the GUI report. Latest owner report exposed a false positive from an active Radmin overlay adapter; QUEST 004.1.1 corrects this and awaits re-test.
+**QUEST 004.1.1 — VPN false-positive correction.** Implementation is committed and CI passed; owner verification is pending. Do not begin the next feature until the owner runs the expanded tests and checks the GUI report.
 
 ## Current implementation
 
@@ -58,7 +58,7 @@ A second root file with byte-identical content was removed. Keep README, PROJECT
 
 ## Owner verification
 
-The original 20-test suite passed on the owner's Windows machine before QUEST 003/004 changes. GitHub Actions on Windows Server 2025 / Python 3.14.11 passed compilation, ran the live PowerShell collector successfully (`status: ok`, 6 adapters), and passed all **47/47 unit tests** for commit `e8e4fe9`. The network snapshot collector allows up to 20 seconds for cold PowerShell startup. The owner still needs to run the expanded suite on the actual Windows 10 machine and inspect the live VPN/route collection.
+The original 20-test suite passed on the owner's Windows machine before QUEST 003/004 changes. GitHub Actions on Windows Server 2025 / Python 3.14.11 passed compilation, ran the live PowerShell collector successfully (`status: ok`, 6 adapters), and passed all **48/48 unit tests** for commit `32e2a06`. This includes regressions for Radmin overlay, Teredo, and WAN Miniport false positives. The network snapshot collector allows up to 20 seconds for cold PowerShell startup. The owner still needs to run the expanded suite on the actual Windows 10 machine and inspect the live VPN/route collection.
 
 Run from the project root:
 
