@@ -2,7 +2,7 @@
 
 **Project:** Network Guardian  
 **Date:** 2026-12-24  
-**Current stage:** QUEST 001 — Diagnostic Core  
+**Current stage:** QUEST 002 — DNS Diagnostics (implementation awaiting owner verification)  
 **Active development branch:** `dev/quest-001-diagnostic-core`
 
 ## Implemented
@@ -13,6 +13,10 @@
 - External TCP connectivity check to `1.1.1.1:443`.
 - Five repeated TCP connection attempts for a basic stability sample.
 - DNS resolution through the Windows system resolver.
+- Windows per-interface IPv4 DNS server discovery using PowerShell.
+- Independent DNS A-record query to Cloudflare `1.1.1.1` over UDP using the standard library.
+- DNS response parsing and classification for success, NXDOMAIN, timeout, connection errors, and malformed responses.
+- Comparison of system and independent DNS answers with CDN/geographic caveats.
 - HTTPS/TLS handshake check.
 - HTTPS GET request and HTTP response status check.
 - Basic Windows route tracing through `tracert`, with a bounded hop count and timeout.
@@ -49,10 +53,13 @@ JSON mode was run successfully before this latest parser correction, but has **n
 - No conclusion about censorship or blocking is made from one failed check.
 - Different DNS resolvers may return different IP addresses because of CDNs and geographic distribution; a difference alone is not proof of a fault.
 
+## QUEST 002 implementation status
+
+The DNS diagnostics implementation has been committed to `dev/quest-001-diagnostic-core`. Unit tests were added for Windows DNS configuration parsing, system resolver NXDOMAIN/temporary failures, direct UDP DNS success/NXDOMAIN/timeout, and differing answers. These tests have **not yet been run locally** after the implementation. Live DNS results and Windows PowerShell behavior still require owner verification.
+
 ## Not implemented yet
 
 - Windows graphical interface and ordinary-user / expert modes.
-- DNS server identification and comparison with independent resolvers.
 - Persistent history and continuous monitoring.
 - Access restriction analysis and smart explanations.
 - Notifications, installer, premium features, accounts, or cloud services.
