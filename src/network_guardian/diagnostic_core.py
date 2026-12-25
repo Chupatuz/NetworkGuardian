@@ -1308,32 +1308,55 @@ def compare_dns_results(system_result: dict[str, Any], independent_result: dict[
 
 
 def check_dns(hostname: str) -> dict[str, Any]:
-    """Resolve through the Windows system resolver and classify common failures."""
+    """Resolve both address families and distinguish IPv6-only names from NXDOMAIN."""
     try:
-        addresses = sorted(
-            {
-                item[4][0]
-                for item in socket.getaddrinfo(hostname, None, family=socket.AF_INET)
-            }
-        )
+        results = socket.getaddrinfo(hostname, None, family=socket.AF_UNSPEC)
+        ipv4_addresses: set[str] = set()
+        ipv6_addresses: set[str] = set()
+        for item in results:
+            try:
+                address = item[4][0].split("%", 1)[0]
+                parsed = ipaddress.ip_address(address)
+            except (IndexError, ValueError, TypeError):
+                continue
+            if parsed.version == 4:
+                ipv4_addresses.add(str(parsed))
+            else:
+                ipv6_addresses.add(str(parsed))
+        addresses = sorted(ipv4_addresses)
+        ipv6 = sorted(ipv6_addresses)
     except socket.gaierror as exc:
         if exc.errno in {getattr(socket, "EAI_NONAME", None), 11001}:
             status = "nxdomain"
-            message = "Системный DNS не нашёл такое доменное имя (возможен NXDOMAIN)."
+            message = "Системный DNS не смог разрешить доменное имя ни в IPv4, ни в IPv6."
         elif exc.errno == getattr(socket, "EAI_AGAIN", object()):
             status = "timeout"
             message = "Системный DNS временно не смог выполнить запрос."
         else:
             status = "error"
             message = f"Ошибка системного DNS: {exc}"
-        return {"status": status, "addresses": [], "message": message}
+        return {"status": status, "addresses": [], "ipv6_addresses": [], "message": message}
     except (socket.timeout, TimeoutError):
-        return {"status": "timeout", "addresses": [], "message": "Истекло время ожидания системного DNS-запроса."}
+        return {"status": "timeout", "addresses": [], "ipv6_addresses": [], "message": "Истекло время ожидания системного DNS-запроса."}
     except OSError as exc:
-        return {"status": "connection_error", "addresses": [], "message": f"Ошибка системного сетевого запроса DNS: {exc}"}
+        return {"status": "connection_error", "addresses": [], "ipv6_addresses": [], "message": f"Ошибка системного сетевого запроса DNS: {exc}"}
+    if not addresses and ipv6:
+        return {
+            "status": "no_ipv4_records",
+            "addresses": [],
+            "ipv6_addresses": ipv6,
+            "message": "IPv4-адресов нет, но системный DNS вернул IPv6-адреса. Домен существует и доступен по IPv6.",
+        }
     if not addresses:
-        return {"status": "no_records", "addresses": [], "message": "Системный DNS не вернул IPv4-адреса."}
-    return {"status": "ok", "addresses": addresses, "message": "Системный DNS вернул IPv4-адреса."}
+        return {
+            "status": "no_records", "addresses": [], "ipv6_addresses": [],
+            "message": "Системный DNS не вернул адресов IPv4 или IPv6.",
+        }
+    return {
+        "status": "ok", "addresses": addresses, "ipv6_addresses": ipv6,
+        "message": "Системный DNS вернул IPv4-адреса."
+            + (" Также найдены IPv6-адреса." if ipv6 else ""),
+    }
 
 
 def check_https(hostname: str) -> dict[str, Any]:
