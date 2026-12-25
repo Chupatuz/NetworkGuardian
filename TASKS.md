@@ -216,3 +216,13 @@ Deferred: multiple A-record destination fan-out, IPv6 route selection, local HTT
 - [ ] Re-run the GUI checks and confirm WinError 10051 is displayed as `no_route`, and IPv4 HTTP/HTTPS are `not_available` for IPv6-only names.
 
 **Remaining scope:** independent UDP AAAA resolver comparison, multiple-AAAA fan-out, full IPv6 metric fallback validation on the owner's machine, and external VPN egress verification.
+
+
+## IPv6 AddressState numeric-enum correction — 2026-12-26
+
+- [x] Normalize Windows NL_DAD_STATE numeric values: 0=Invalid, 1=Tentative, 2=Duplicate, 3=Deprecated, 4=Preferred.
+- [x] Preserve the raw Windows AddressState value alongside the normalized state in each IPv6 address inventory record.
+- [x] Count address states by normalized names so numeric PowerShell JSON output cannot be mistaken for an unknown/non-Preferred state.
+- [x] Show normalized and raw address-state values in the GUI.
+- [x] Add regression coverage for all five numeric states and for textual/numeric Preferred equivalence.
+- [ ] Windows CI and owner-side Windows 10 verification for this correction.
