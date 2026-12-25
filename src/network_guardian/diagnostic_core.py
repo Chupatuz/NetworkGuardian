@@ -343,19 +343,20 @@ def _interface_metric_values(value: Any) -> tuple[dict[int, int], set[int]]:
 
 def _parse_netsh_ipv4_interface_metrics(output: Any) -> dict[int, int]:
     """Parse numeric columns from 'netsh interface ipv4 show interfaces'."""
-    metrics: dict[int, int] = {}
+    observed: dict[int, set[int]] = {}
     if not isinstance(output, str):
-        return metrics
+        return {}
     for line in output.splitlines():
         match = re.match(r"^\s*(\d+)\s+(\d+)\s+\d+\s+\S+\s+.+$", line)
         if not match:
             continue
         index, metric = int(match.group(1)), int(match.group(2))
-        if index in metrics and metrics[index] != metric:
-            metrics.pop(index, None)
-            continue
-        metrics[index] = metric
-    return metrics
+        observed.setdefault(index, set()).add(metric)
+    return {
+        index: next(iter(values))
+        for index, values in observed.items()
+        if len(values) == 1
+    }
 
 
 def _valid_addresses(value: Any, family: int) -> list[str]:
