@@ -119,6 +119,20 @@ python -m unittest discover -s tests -v
 - Сетевые настройки не изменяются.
 
 
+## QUEST 007 — диагностика конфигурации IPv6
+
+Дополнительно к проверке транспорта и таблицы маршрутов приложение собирает:
+
+- состояние привязки IPv6 (ms_tcpip6) для сетевых адаптеров;
+- состояние IPv6-интерфейсов и назначенные IPv6-адреса;
+- состояние адресов: link-local fe80:: не считается достаточным для доступа в Интернет, ULA fc00::/7 отделяется от глобальных/прочих unicast;
+- наличие IPv6 default route и маршрута к конкретному AAAA-адресу;
+- ответ IPv6-шлюза на один ICMPv6 ping, если у default route есть next hop.
+
+Диагнозы включают ipv6_disabled, no_usable_address, no_default_route, gateway_no_reply, gateway_reply, route_present и unknown. Отсутствие ответа на ping имеет низкую уверенность и не доказывает неисправность шлюза. Если IPv6-снимок изменился или его согласованность не подтверждена, причина остаётся unknown.
+
+QUEST007 реализован в ветке разработки; Windows CI и проверка владельцем на Windows 10 ожидаются.
+
 ## QUEST 006 — IPv6 (implementation and owner route verification completed; regression fix in CI)
 
 - IPv6 HTTPS/TLS and HTTP checks use AAAA addresses returned by Windows DNS Client; TLS hostname verification and SNI remain bound to the original hostname.
