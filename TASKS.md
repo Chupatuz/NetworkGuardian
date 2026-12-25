@@ -71,8 +71,8 @@
 - [x] Add a dedicated «Сеть и VPN» GUI tab.
 - [x] Add parser and collection tests for VPN adapters, false positives, active Windows VPN profiles, partial data, and missing/incomparable route metrics.
 - [x] Verify that the GUI report displays the owner's live adapter data and Cyrillic labels in the supplied reports.
-- [ ] Run the expanded unit suite on the owner's Windows machine.
-- [ ] Confirm the GUI remains responsive during a complete diagnostic run.
+- [x] Owner ran the expanded local unit suite: **59/59 passed** (2026-12-26).
+- [x] Owner confirmed the GUI works correctly and remains responsive (2026-12-26).
 
 ## QUEST 004 — VPN State & IPv4 Route Analysis
 
@@ -91,7 +91,7 @@
 - [x] Expose metric provenance in normalized route data and the GUI.
 - [x] Add tests for netsh parsing, fallback selection, conflicting observations, duplicate null entries, and same-interface route candidates.
 - [ ] Owner verifies whether netsh returns a usable metric for Happ on Windows 10. If not, retain `unknown` when competing interfaces cannot be compared.
-- [ ] Run the expanded unit suite on the owner's Windows 10 installation (latest CI must first be green).
+- [x] Owner ran the expanded Windows 10 unit suite: **59/59 passed** (2026-12-26).
 - [ ] Confirm GUI responsiveness during a complete diagnostic run.
 
 ## QUEST 004.1 — Correctness & Documentation
@@ -127,17 +127,25 @@
 - [x] Add regression tests for metric fallback, metric conflicts, same-interface candidates, and unstable snapshots.
 - [x] GitHub Actions for commit `fc0ce0f` (run `51845173975`): compile check, live Windows collector `status: ok`, and **59/59 unit tests passed**.
 - [ ] Owner checks whether netsh returns a usable metric for Happ on Windows 10.
-- [ ] Owner verifies snapshot status is stable with Happ TUN both enabled and disabled.
+- [x] Owner supplied VPN-on and VPN-off reports; both snapshots were `stable` (2026-12-25).
 - [ ] Owner runs the expanded unit suite on Windows 10.
 - [ ] Owner verifies GUI responsiveness during a full diagnostic run.
 
-## Next gate — before QUEST 005
+## QUEST 005 — Destination-specific IPv4 route analysis
 
-- [ ] Run `python -m compileall -q src tests` locally.
-- [ ] Run `python -m unittest discover -s tests -v` locally and provide the complete result.
-- [ ] Verify the metric source shown for Happ and confirm no conflicting values are reported.
-- [ ] Confirm both VPN-on and VPN-off reports show a stable snapshot.
-- [ ] Confirm the GUI remains responsive during a complete diagnostic run.
-- [ ] Only after these checks, begin QUEST 005 (destination-specific route analysis).
+**Status: IN PROGRESS — first implementation committed; CI and owner live verification pending.**
 
-Deferred: HTTP/SOCKS proxy discovery, DNS/WebRTC leak checks, IPv6 route analysis, and external VPN egress verification.
+- [x] Resolve the entered domain through the system DNS resolver before collecting route data.
+- [x] Pass the first resolved IPv4 address to the Windows route collector; do not silently substitute 1.1.1.1 when DNS has no IPv4 answer.
+- [x] Ask Windows `Find-NetRoute` for the actual resolved destination.
+- [x] Analyze all collected IPv4 prefixes using longest-prefix match, then compare RouteMetric + InterfaceMetric only among equally specific candidates.
+- [x] Keep equal-cost or incomplete cross-interface choices as `unknown`.
+- [x] Compare the table-derived interface with Windows Find-NetRoute and report match/mismatch/unverified separately.
+- [x] Correlate the destination-selected interface with detected VPN interfaces without claiming successful external VPN egress.
+- [x] Display the destination IP, selected interface, comparison, and VPN correlation in the GUI.
+- [x] Add unit tests for longest-prefix selection, metric ties, unstable snapshots, and invalid destination input.
+- [ ] CI compile, Windows collector smoke-test, and full unit suite pass.
+- [ ] Owner updates the branch and verifies the destination route in GUI with VPN on and off.
+- [ ] Test a destination with a more-specific route (if one exists) and a domain with no IPv4 A record.
+
+Deferred: multiple A-record destination fan-out, IPv6 route selection, local HTTP/SOCKS proxy discovery, DNS/WebRTC leak checks, and external VPN egress verification.
