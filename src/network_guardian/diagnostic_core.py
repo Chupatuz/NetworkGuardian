@@ -1019,6 +1019,7 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             "status": "unstable_snapshot",
             "selected_interface_index": None,
             "agreement": "unverified",
+            "traffic_through_detected_vpn": "unknown",
             "message": snapshot_consistency["message"],
         })
 
@@ -1039,6 +1040,10 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
 
     find_traffic = classify_route_vpn_use(find_route["interface_index"])
     find_route["traffic_through_detected_vpn"] = find_traffic
+    destination_analysis["traffic_through_detected_vpn"] = (
+        classify_route_vpn_use(destination_analysis.get("selected_interface_index"))
+        if destination_analysis.get("status") == "selected" else "unknown"
+    )
     table_traffic = (
         classify_route_vpn_use(ipv4_selection.get("selected_interface_index"))
         if ipv4_selection.get("status") == "selected"
