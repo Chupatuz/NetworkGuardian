@@ -140,3 +140,17 @@ The owner confirmed that PowerShell resolves the AAAA record for `ipv6.google.co
 - IPv6 Find-NetRoute is a separate PowerShell query and is not included in the existing IPv4 snapshot fingerprint. Treat its result as a Windows destination-route selection only.
 - IPv6 traceroute uses `tracert -6`; IPv4 continues using `tracert -4`.
 - The expanded IPv6 route-table implementation and regression tests have been committed. Windows CI run `51857538951` passed compilation, live collector smoke test, and 82/82 unit tests. Owner-side Windows 10 validation remains required.
+
+
+## IPv6 AddressState numeric-enum correction — 2026-12-26
+
+Owner's latest report exposed a diagnostic interpretation bug, not a DNS or route-table parsing issue. Get-NetIPAddress.AddressState can be serialized as the numeric Windows NL_DAD_STATE enum in PowerShell JSON. The analyzer previously lowercased the raw value and compared it with the string preferred, so 4 was incorrectly treated as non-Preferred.
+
+Implemented on dev/quest-001-diagnostic-core:
+- Normalize numeric and textual forms: 0=invalid, 1=tentative, 2=duplicate, 3=deprecated, 4=preferred.
+- Preserve address_state_raw and emit canonical address_state.
+- Build address_state_counts from canonical names.
+- GUI shows each IPv6 address with normalized state, raw Windows value, and address type.
+- Regression tests cover all five numeric enum values and equivalent textual/numeric Preferred values.
+
+Pending: Windows CI result and owner-side compileall, unit tests, and a fresh GUI report. This correction fixes state interpretation only; it does not add an IPv6 global address or route and does not prove external IPv6 connectivity.
