@@ -19,7 +19,7 @@ This file is the continuity note for continuing work. The repository and committ
 
 ## Current stage
 
-**QUEST 005 — destination-specific IPv4 route analysis.** The owner has verified the prior stage on Windows 10: compileall completed, **59/59 tests passed**, both VPN-on/off GUI reports showed stable snapshots and correct route selection, and the owner confirmed the GUI works correctly. QUEST 005's first implementation is committed to the development branch. Windows CI run `51848912707` passed compile, live collector smoke-test, and **65/65 tests**; live owner verification of the new destination-specific behavior is pending.
+**QUEST 005 — destination-specific IPv4 route analysis.** The owner verified the core destination-specific behavior on Windows 10 (2026-12-26): with VPN off, the route table and Find-NetRoute agreed on Ethernet (`match`, VPN `no`); with Happ TUN on, both agreed on the tunnel interface (`match`, VPN `yes`). Both snapshots were `stable`. Windows CI run `51848912707` passed compile, live collector smoke-test, and **65/65 tests**. Remaining owner edge checks: a more-specific route if available, and a DNS name with no IPv4 A-record.
 
 ## Current implementation
 
@@ -81,11 +81,9 @@ The owner supplied two complete GUI reports from the same Windows 10 machine.
 
 ## Next actions
 
-1. Wait for the current Windows CI run to finish; it must pass compilation, collector smoke-test, and all unit tests.
-2. Owner pulls the latest development branch and runs the same compile/test commands locally.
-3. Owner opens the GUI, enters a domain, and checks that the destination IPv4, table-selected interface, Find-NetRoute interface, agreement, and VPN correlation are shown.
-4. Repeat with the VPN enabled and disabled. If DNS returns no IPv4 address, the report should say that destination route analysis was skipped rather than silently testing 1.1.1.1.
-5. Review any mismatch between table-derived selection and Find-NetRoute before extending the feature to multiple A records or IPv6.
+1. Check a destination covered by a more-specific prefix, if such a route exists on the owner's machine.
+2. Check a domain with no IPv4 A-record and confirm that destination route analysis is skipped cleanly.
+3. Once these edge cases are settled, agree on the next feature scope: multiple A-record fan-out, IPv6 route selection, or proxy/leak diagnostics.
 
 ## Documentation
 
@@ -100,7 +98,7 @@ Keep README, PROJECT_STATUS, TASKS, and this handoff aligned with the canonical 
 - QUEST 005 code/test commit `bc5fb1e1020381f0780f43db77a3966e3b74718c` (run `51848912707`) passed compilation, live PowerShell collector smoke-test (`status: ok`), and **65/65 unit tests** on Windows Server 2025 / Python 3.14.11 (2026-12-25).
 - Owner's 59/59 local Windows 10 test run and GUI confirmation were completed before the new QUEST 005 code. Do not treat them as local verification of QUEST 005.
 
-The owner ran `python -m compileall -q src tests` and `python -m unittest discover -s tests -v` on Windows 10 on 2026-12-26; all **59/59 tests passed**. The owner also confirmed the GUI works correctly. These checks cover the code before the current QUEST 005 destination-route changes, not the latest branch head.
+The owner ran `python -m compileall -q src tests` and `python -m unittest discover -s tests -v` on Windows 10 on 2026-12-26; all **59/59 tests passed** on the pre-QUEST 005 code. The owner then verified the QUEST 005 GUI behavior live with VPN off and on; both destination-route comparisons matched Windows Find-NetRoute and both snapshots were stable.
 
 ## Known limitations and deferred work
 
