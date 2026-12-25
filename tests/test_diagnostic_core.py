@@ -42,49 +42,70 @@ class DiagnosticCoreTests(unittest.TestCase):
             self.assertIsNone(get_local_ip())
             sock.close.assert_called_once()
 
-    def test_dns_returns_ipv4_addresses(self):
-        fake_result = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("203.0.113.10", 0))]
-        with patch(
-            "src.network_guardian.diagnostic_core.socket.getaddrinfo",
-            side_effect=[fake_result, socket.gaierror(11004, "no data")],
-        ):
-            self.assertEqual(check_dns("example.test")["addresses"], ["203.0.113.10"])
+    def _mock_windows_dns(self, ipv4=None, ipv6=None, a_error=None, aaaa_error=None):
+        payload = {
+            "ipv4": {"addresses": ipv4 or [], "errorCode": a_error},
+            "ipv6": {"addresses": ipv6 or [], "errorCode": aaaa_error},
+        }
+        completed = type(
+            "Completed",
+            (),
+            {
+                "stdout": __import__("json").dumps(payload),
+                "stderr": "",
+                "returncode": 0,
+            },
+        )()
+        return patch(
+            "src.network_guardian.diagnostic_core.subprocess.run",
+            return_value=completed,
+        )
 
-    def test_system_dns_classifies_nxdomain(self):
-        with patch("src.network_guardian.diagnostic_core.socket.getaddrinfo", side_effect=socket.gaierror(socket.EAI_NONAME, "not found")):
-            result = check_dns("missing.example")
-        self.assertEqual(result["status"], "nxdomain")
+    def test_windows_dns_returns_ipv4_addresses(self):
+        with self._mock_windows_dns(ipv4=["203.0.113.10"]) as run:
+            result = check_dns("example.test")
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["addresses"], ["203.0.113.10"])
+        self.assertEqual(result["ipv6_addresses"], [])
+        self.assertIn("Resolve-DnsName", run.call_args.args[0][-1])
 
-    def test_system_dns_distinguishes_ipv6_only_name_from_nxdomain(self):
-        ipv6_result = (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::10", 0, 0, 0))
-        with patch(
-            "src.network_guardian.diagnostic_core.socket.getaddrinfo",
-            side_effect=[socket.gaierror(11004, "no IPv4 data"), [ipv6_result]],
-        ) as resolve:
+    def test_windows_dns_distinguishes_ipv6_only_name_from_nxdomain(self):
+        with self._mock_windows_dns(ipv6=["2001:db8::10"], a_error=9501) as run:
             result = check_dns("ipv6-only.example")
-        self.assertEqual(resolve.call_args_list[0].args, ("ipv6-only.example", None))
-        self.assertEqual(resolve.call_args_list[0].kwargs, {"family": socket.AF_INET})
-        self.assertEqual(resolve.call_args_list[1].kwargs, {"family": socket.AF_INET6})
         self.assertEqual(result["status"], "no_ipv4_records")
         self.assertEqual(result["addresses"], [])
         self.assertEqual(result["ipv6_addresses"], ["2001:db8::10"])
         self.assertIn("IPv6", result["message"])
+        self.assertIn("AAAA", run.call_args.args[0][-1])
 
-    def test_system_dns_keeps_ipv4_and_ipv6_addresses_separate(self):
-        results = [
-            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.10", 0)),
-            (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::10", 0, 0, 0)),
-        ]
-        with patch("src.network_guardian.diagnostic_core.socket.getaddrinfo", side_effect=[results[:1], results[1:]]):
+    def test_windows_dns_keeps_ipv4_and_ipv6_addresses_separate(self):
+        with self._mock_windows_dns(
+            ipv4=["192.0.2.10"], ipv6=["2001:db8::10"]
+        ):
             result = check_dns("dual-stack.example")
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["addresses"], ["192.0.2.10"])
         self.assertEqual(result["ipv6_addresses"], ["2001:db8::10"])
 
-    def test_system_dns_classifies_temporary_failure(self):
-        with patch("src.network_guardian.diagnostic_core.socket.getaddrinfo", side_effect=socket.gaierror(socket.EAI_AGAIN, "temporary failure")):
+    def test_windows_dns_classifies_nxdomain(self):
+        with self._mock_windows_dns(a_error=9003, aaaa_error=9003):
+            result = check_dns("missing.example")
+        self.assertEqual(result["status"], "nxdomain")
+
+    def test_windows_dns_classifies_temporary_failure(self):
+        with self._mock_windows_dns(a_error=1460, aaaa_error=1460):
             result = check_dns("example.test")
         self.assertEqual(result["status"], "timeout")
+
+    def test_windows_dns_rejects_malformed_response(self):
+        completed = type(
+            "Completed", (), {"stdout": "not-json", "stderr": "", "returncode": 0}
+        )()
+        with patch(
+            "src.network_guardian.diagnostic_core.subprocess.run",
+            return_value=completed,
+        ):
+            self.assertEqual(check_dns("example.test")["status"], "error")
 
     def test_configured_dns_servers_are_parsed(self):
         completed = type("Completed", (), {"stdout": '[{"InterfaceAlias":"Ethernet","ServerAddresses":["192.0.2.53","1.1.1.1"]}]', "stderr": "", "returncode": 0})()
