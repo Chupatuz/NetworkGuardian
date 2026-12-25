@@ -1,10 +1,28 @@
 # PROJECT STATUS
 
 **Project:** Network Guardian  
-**Date:** 2026-12-25  
-**Current stage:** QUEST 004.1.1 — VPN false-positive correction (implementation committed; two owner live reports received; expanded local test suite still pending)  
+**Date:** 2026-12-26  
+**Current stage:** QUEST 005 — destination-specific IPv4 route analysis (first implementation committed; CI and owner verification pending)  
 **Active development branch:** `dev/quest-001-diagnostic-core`  
 **Latest CI-verified code commit:** `fc0ce0fd271be8e0c1ae6c47da82335e0898865a` (Windows CI: compile + collector smoke-test + 59/59 tests passed). Documentation has since been synchronized with that implementation.
+
+## QUEST 005 — Destination-specific IPv4 route analysis
+
+- The target domain is resolved before network-interface collection.
+- The first resolved IPv4 A-record is passed to Windows `Find-NetRoute`; no fallback destination is silently substituted when resolution fails.
+- The normalized IPv4 route table is analyzed with longest-prefix match. For equally specific candidates, the sum of RouteMetric and InterfaceMetric is compared only when all required metrics are present. Cross-interface ties or incomplete metrics remain `unknown`.
+- The table-derived interface is compared with the interface returned by Windows Find-NetRoute. The report distinguishes `match`, `mismatch`, and `unverified`.
+- The destination-selected interface is correlated with detected VPN interfaces, without claiming external VPN egress.
+- GUI displays the resolved destination, table analysis, Find-NetRoute agreement, and VPN correlation.
+- Unit tests cover longest-prefix selection, equal-metric ambiguity, unstable snapshots, and invalid destination input.
+- Current implementation is awaiting Windows CI and owner verification. Only the first A-record is analyzed; multiple-address fan-out and IPv6 are deferred.
+
+## Owner verification — 2026-12-26
+
+- `python -m compileall -q src tests` completed without errors.
+- `python -m unittest discover -s tests -v`: **59/59 passed**.
+- Owner confirmed GUI works correctly.
+- VPN-on and VPN-off reports supplied on 2026-12-25 both showed `stable` snapshots and the expected interface selection.
 
 ## Implemented
 
@@ -18,8 +36,8 @@
 
 ### Windows GUI
 - PySide6 GUI with target input, overview cards, background QThread diagnostics, expert JSON, and «Сеть и VPN» tab.
-- The owner previously confirmed that the GUI window opens.
-- Full end-to-end GUI verification after QUEST 003/004 changes remains pending.
+- The owner confirmed that the GUI works correctly and remains responsive (2026-12-26).
+- The owner verified the GUI after QUEST 003/004 changes and confirmed it works correctly.
 
 ### Network interfaces and VPN
 - Windows adapters, addresses, DNS, gateways, default routes, and IPv4 routes are collected and joined by interface index.
