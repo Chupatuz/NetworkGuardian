@@ -48,7 +48,7 @@ This file is the continuity note for continuing work. The repository and committ
 - If no Internet-VPN signal is detected and the selected route is known, route use is `no` (meaning no detected VPN interface is selected, not proof that no proxy/undetected tunnel exists).
 - Both per-user and all-user VPN profile queries must succeed before an empty result is treated as a complete profile inventory. A connected result from either query is enough to confirm an active profile.
 - IPv4 routing reports /0 table analysis, split /1 analysis, and Find-NetRoute for 1.1.1.1 separately.
-- Multiple /0 candidates are compared only when RouteMetric and InterfaceMetric are both present; their sum is used. Missing metrics and ties produce `unknown`.
+- Multiple /0 candidates on different interfaces are compared only when RouteMetric and InterfaceMetric are both present; their sum is used. InterfaceMetric is collected via Get-NetIPInterface, with a fallback to the numeric Met column from `netsh interface ipv4 show interfaces`. Metric source is exposed to the GUI. Conflicting observations remain unknown. If all /0 candidates belong to one interface, that interface can be identified without claiming a unique next hop. Missing metrics or ties across different interfaces produce `unknown`.
 - Do not rely on `EffectiveMetric` as a guaranteed Get-NetRoute CIM property. It may appear as a calculated field in formatted PowerShell output.
 - Find-NetRoute is destination-specific and is not proof of successful external VPN egress.
 
@@ -77,8 +77,8 @@ The owner supplied two complete GUI reports from the same Windows 10 machine.
 
 ## Next actions
 
-1. Investigate why Windows returns no InterfaceMetric for the Happ tunnel interface. Query another authoritative Windows source only if it can provide a real metric; do not synthesize or substitute zero.
-2. Keep the general /0 result as `unknown` until the metric can be reliably established.
+1. Owner checks whether the new `netsh interface ipv4 show interfaces` fallback supplies a metric for Happ and whether the GUI displays its source.
+2. If both Windows sources omit the metric, keep the general /0 result as `unknown`; do not synthesize or substitute zero.
 3. Owner runs from the project root:
 
 ```bat
