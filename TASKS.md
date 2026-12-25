@@ -158,3 +158,23 @@ Deferred: multiple A-record destination fan-out, IPv6 route selection, local HTT
 - [x] Follow-up fix: query A and AAAA through Windows DNS Client (`Resolve-DnsName`) instead of Winsock `getaddrinfo`, which failed to return IPv6 answers on the owner's Windows/Python environment.
 - [x] Windows CI: compile, live collector smoke test, and complete unit suite passed for the Windows DNS Client implementation (run `51854952501`).
 - [ ] Owner reruns the IPv6-only target test and confirms `ipv6.google.com` appears in `ipv6_addresses` with status `no_ipv4_records`.
+
+
+## QUEST 006 — IPv6 diagnostics
+
+**Status: implementation committed; CI and owner verification pending.**
+
+- [x] Keep Windows DNS Client A/AAAA answers separate.
+- [x] Add IPv6 TCP socket connection using validated numeric AAAA addresses (bypasses the observed Winsock hostname-resolution failure).
+- [x] Add IPv6 TLS handshake with original-hostname SNI and certificate validation.
+- [x] Add HTTPS page request over IPv6 while retaining hostname-based TLS verification.
+- [x] Add destination-specific Windows IPv6 Find-NetRoute lookup.
+- [x] Select tracert -6 for IPv6-only targets and preserve IPv4 tracert -4 behavior.
+- [x] Display IPv6 HTTPS, HTTP, and route results in the GUI.
+- [x] Add unit coverage for IPv6 transport, missing AAAA, route validation, Find-NetRoute parsing, IPv6 traceroute, and IPv6-only orchestration.
+- [ ] Pass Windows CI compilation, collector smoke test, and complete unit suite.
+- [ ] Owner runs compileall and the complete unit suite on Windows 10.
+- [ ] Owner tests ipv6.google.com with Happ enabled and disabled; report IPv6 HTTPS/HTTP and selected interface.
+- [ ] Test a dual-stack hostname to ensure IPv4 and IPv6 results remain independently visible.
+
+**Remaining scope:** full IPv6 route-table longest-prefix/metric analysis, split-tunnel analysis, route/VPN correlation, IPv6 DNS querying by the independent UDP resolver, multiple-AAAA fan-out, and IPv6 snapshot consistency.
