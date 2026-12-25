@@ -10,7 +10,7 @@
 
 The owner supplied a fresh Windows 10 GUI report after the numeric `NL_DAD_STATE` correction. The report now shows `address_state_raw: "4"` as `preferred` and `"3"` as `deprecated`; raw values are retained and counts are grouped by canonical state. The diagnosis changes from the earlier false `no_usable_address` to `no_default_route`, consistent with the stable empty IPv6 route table and Windows Find-NetRoute result. The active non-link-local address is ULA (`fdfd::/64`), not a global IPv6 address; link-local addresses are local-scope only. Thus the correction fixes state interpretation; it does not restore IPv6 Internet routing. Windows CI run `51860260910` passed compilation, live collector smoke test, and 96/96 unit tests. Owner-side GUI verification is complete; local compileall and full unit-suite rerun remain pending.
 
-## QUEST 007 — IPv6 configuration and cause-of-no-route diagnosis (implemented; verification pending)
+## QUEST 007 — IPv6 configuration and cause-of-no-route diagnosis (implemented; owner GUI verification complete)
 
 - The IPv6 collector now gathers Get-NetAdapterBinding state for the ms_tcpip6 binding on each adapter, IPv6 interface connection state, and assigned IPv6 addresses with AddressState.
 - Address analysis excludes unspecified, loopback, multicast, and non-preferred addresses. Link-local fe80:: addresses are counted separately and are not treated as Internet-capable unicast addresses. Unique-local fc00::/7 addresses are recognized separately from global/other unicast.
