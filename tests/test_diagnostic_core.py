@@ -13,6 +13,7 @@ from src.network_guardian.diagnostic_core import (
     check_https_ipv6,
     check_http_ipv6,
     check_ipv6_route,
+    check_ipv6_route_table,
     _analyze_ipv6_route_table,
     _ipv6_connection_failure,
     check_route,
@@ -1147,6 +1148,35 @@ class DiagnosticCoreTests(unittest.TestCase):
 
 
 class IPv6RouteTableTests(unittest.TestCase):
+    def test_ipv6_route_table_collector_parses_windows_result(self):
+        payload = {
+            "routes": [{
+                "InterfaceIndex": 39, "DestinationPrefix": "::/0",
+                "RouteMetric": 0, "InterfaceMetric": 5, "NextHop": "::",
+            }],
+            "interface_metrics": [],
+            "netsh_interfaces": "",
+            "find_route": {
+                "status": "selected", "interface_index": 39,
+                "interface_alias": "Tunnel",
+            },
+            "snapshot_consistent": True,
+            "collection_error": None,
+        }
+        completed = type("Completed", (), {
+            "stdout": __import__("json").dumps(payload),
+            "stderr": "", "returncode": 0,
+        })()
+        with patch("src.network_guardian.diagnostic_core.subprocess.run", return_value=completed) as run:
+            result = check_ipv6_route_table("2001:4860:4860::8888", {39})
+        self.assertEqual(result["status"], "selected")
+        self.assertEqual(result["interface_index"], 39)
+        self.assertEqual(result["destination_route_analysis"]["agreement"], "match")
+        self.assertEqual(result["traffic_through_detected_vpn"], "yes")
+        command = run.call_args.args[0][-1]
+        self.assertIn("Get-NetRoute -AddressFamily IPv6", command)
+        self.assertIn("Find-NetRoute", command)
+
     def test_windows_network_unreachable_is_classified_as_no_route(self):
         exc = OSError("network unreachable")
         exc.winerror = 10051
