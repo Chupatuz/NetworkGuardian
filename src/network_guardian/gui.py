@@ -251,6 +251,8 @@ class MainWindow(QMainWindow):
         external_status = external.get("status", "unknown")
         dns_status = dns.get("status", "unknown")
         site_status = https.get("status", "unknown")
+        if site_status != "ok" and https_ipv6.get("status") == "ok":
+            site_status = "ok"
         gateway_status = gateway.get("status", "unknown")
 
         self.cards["internet"].set_result(
