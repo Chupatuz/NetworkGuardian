@@ -702,10 +702,10 @@ class DiagnosticCoreTests(unittest.TestCase):
                 {"InterfaceIndex": 8, "InterfaceMetric": 25},
             ],
             "netsh_ipv4_interfaces": (
-                "Idx Met MTU State Name\\n"
-                "--- --- --- ----- ----\\n"
-                " 39   5 1500 connected Happ Tunnel\\n"
-                "  8  25 1500 connected Ethernet\\n"
+                "Idx Met MTU State Name\n"
+                "--- --- --- ----- ----\n"
+                " 39   5 1500 connected Happ Tunnel\n"
+                "  8  25 1500 connected Ethernet\n"
             ),
             "vpn_connections": [],
         })
@@ -757,8 +757,8 @@ class DiagnosticCoreTests(unittest.TestCase):
                 {"InterfaceIndex": 42, "InterfaceMetric": 10},
             ],
             "netsh_ipv4_interfaces": (
-                "Idx Met MTU State Name\\n"
-                " 42   5 1500 connected Tunnel\\n"
+                "Idx Met MTU State Name\n"
+                " 42   5 1500 connected Tunnel\n"
             ),
             "vpn_connections": [],
         })
