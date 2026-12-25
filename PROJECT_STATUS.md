@@ -2,9 +2,26 @@
 
 **Project:** Network Guardian  
 **Date:** 2026-12-26  
-**Current stage:** QUEST 006 — IPv6 route-table implementation verified on owner Windows 10; follow-up exception-classification and IPv4-skip fixes committed, CI pending  
+**Current stage:** QUEST 007 — IPv6 configuration and cause-of-no-route diagnosis implemented in the development branch; CI and owner verification pending  
 **Active development branch:** `dev/quest-001-diagnostic-core`  
 **Latest completed QUEST006 Windows CI:** commit `364cf1e1ffec5951da7cea3e51851e5775a557f3`, run `51857538951`: compilation passed, live Windows network collector smoke test passed, and 82/82 unit tests passed. A follow-up fix for wrapped WinError 10051 and skipping IPv4 checks without A-records is now committed; its CI run is pending.
+
+## QUEST 007 — IPv6 configuration and cause-of-no-route diagnosis (implemented; verification pending)
+
+- The IPv6 collector now gathers Get-NetAdapterBinding state for the ms_tcpip6 binding on each adapter, IPv6 interface connection state, and assigned IPv6 addresses with AddressState.
+- Address analysis excludes unspecified, loopback, multicast, and non-preferred addresses. Link-local fe80:: addresses are counted separately and are not treated as Internet-capable unicast addresses. Unique-local fc00::/7 addresses are recognized separately from global/other unicast.
+- The diagnosis distinguishes:
+  - ipv6_disabled — every observed active adapter has an explicit disabled IPv6 binding.
+  - no_usable_address — no preferred non-link-local IPv6 unicast address is present on active interfaces.
+  - no_default_route — a usable IPv6 unicast address exists but no IPv6 default route or destination-specific route is selected.
+  - gateway_no_reply — one ICMPv6 probe to the selected default-route next hop received no response; confidence is low and this is not proof of gateway failure.
+  - gateway_reply / route_present — a route exists, with or without a responding gateway probe.
+  - unknown — incomplete, conflicting, or unverified evidence.
+- A scoped ping target is used for link-local next hops. On-link routes with next hop :: are not pinged as gateways.
+- Initial/final snapshots now include IPv6 interfaces, addresses, adapter binding states, adapters, and routes. A changed or unverified snapshot suppresses cause conclusions.
+- GUI displays the diagnosis reason, explanation, and confidence alongside the existing IPv6 route analysis.
+- Regression tests cover disabled bindings, link-local-only addressing, missing default route, destination-specific route, gateway response/no-response, and unstable snapshots.
+- The implementation is committed to the active development branch. Windows CI compilation, live collector smoke test, full test suite, and owner-side Windows 10 verification remain pending.
 
 ## QUEST 006 — IPv6 diagnostics (route implementation owner-verified; follow-up fixes in CI)
 
