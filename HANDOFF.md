@@ -19,7 +19,7 @@ This file is the continuity note for continuing work. The repository and committ
 
 ## Current stage
 
-**QUEST 005 — destination-specific IPv4 route analysis.** The owner verified the core destination-specific behavior on Windows 10 (2026-12-26): with VPN off, the route table and Find-NetRoute agreed on Ethernet (`match`, VPN `no`); with Happ TUN on, both agreed on the tunnel interface (`match`, VPN `yes`). Both snapshots were `stable`. Windows CI run `51848912707` passed compile, live collector smoke-test, and **65/65 tests**. Remaining owner edge checks: a more-specific route if available, and a DNS name with no IPv4 A-record.
+**QUEST 005 — destination-specific IPv4 route analysis and DNS edge-case correction.** The owner verified VPN-off and VPN-on route selection on Windows 10 (2026-12-26): table analysis and Find-NetRoute agreed in both reports and snapshots were stable. The owner also checked `ipv6.google.com`: no A record was returned, while an AAAA record was returned by both the system and Cloudflare resolver. The latest code now distinguishes IPv6-only DNS from NXDOMAIN and explains when IPv4 Find-NetRoute is skipped. CI and owner local verification of these latest changes are pending.
 
 ## Current implementation
 
@@ -27,7 +27,8 @@ This file is the continuity note for continuing work. The repository and committ
 
 - `main.py` remains the CLI entry point.
 - `src/network_guardian/diagnostic_core.py` contains the existing diagnostics and `run_diagnostics(target)`. It resolves the target domain first and passes the first resolved IPv4 address into the Windows route collector.
-- System DNS, configured DNS servers, independent Cloudflare UDP/53 A query and answer comparison.
+- System DNS now resolves both IPv4 and IPv6 via `getaddrinfo(AF_UNSPEC)`, returning IPv4 in `addresses` and IPv6 in `ipv6_addresses`. IPv6-only targets use `no_ipv4_records` instead of `nxdomain`.
+- Configured DNS servers, independent Cloudflare UDP/53 A query and answer comparison.
 - External TCP, repeated TCP setup-time sample, HTTPS/TLS, HTTP, gateway ping, and bounded Windows `tracert`.
 - Human-readable and JSON report modes.
 
@@ -47,7 +48,8 @@ This file is the continuity note for continuing work. The repository and committ
 - If an active profile is not mapped, route-use correlation remains `unknown`.
 - If no Internet-VPN signal is detected and the selected route is known, route use is `no` (meaning no detected VPN interface is selected, not proof that no proxy/undetected tunnel exists).
 - Both per-user and all-user VPN profile queries must succeed before an empty result is treated as a complete profile inventory. A connected result from either query is enough to confirm an active profile.
-- IPv4 routing reports /0 table analysis, split /1 analysis, and destination-specific routing separately. Find-NetRoute now receives the first IPv4 address resolved for the user-entered target; when DNS yields no IPv4 address, this destination check is skipped rather than falling back to 1.1.1.1.
+- IPv4 routing reports /0 table analysis, split /1 analysis, and destination-specific routing separately. Find-NetRoute receives the first IPv4 address resolved for the user-entered target; when DNS yields no IPv4 address, this destination check is skipped rather than falling back to 1.1.1.1.
+- The GUI shows IPv6 DNS answers separately and explains that Find-NetRoute was not executed when no IPv4 destination exists.
 - Multiple /0 candidates on different interfaces are compared only when RouteMetric and InterfaceMetric are both present; their sum is used. InterfaceMetric is collected via Get-NetIPInterface, with a fallback to the numeric Met column from `netsh interface ipv4 show interfaces`. Metric source is exposed to the GUI. Conflicting observations remain unknown. If all /0 candidates belong to one interface, that interface can be identified without claiming a unique next hop. Missing metrics or ties across different interfaces produce `unknown`.
 - The collector compares adapter and IPv4-route fingerprints again at the end of collection. A changed snapshot suppresses VPN and route conclusions; an unavailable final check is marked unverified.
 - This start/end comparison is not atomic and can miss a transient network change that reverts before the final read.
@@ -81,9 +83,9 @@ The owner supplied two complete GUI reports from the same Windows 10 machine.
 
 ## Next actions
 
-1. Check a destination covered by a more-specific prefix, if such a route exists on the owner's machine.
-2. Check a domain with no IPv4 A-record and confirm that destination route analysis is skipped cleanly.
-3. Once these edge cases are settled, agree on the next feature scope: multiple A-record fan-out, IPv6 route selection, or proxy/leak diagnostics.
+1. Run compileall and the complete unit suite on the owner's Windows 10 installation against the latest DNS/GUI changes.
+2. Confirm CI passes for the latest code.
+3. Close QUEST 005 and start QUEST 006 — IPv6 route selection. Multiple A-record fan-out and proxy/leak diagnostics remain later candidates.
 
 ## Documentation
 
@@ -98,12 +100,12 @@ Keep README, PROJECT_STATUS, TASKS, and this handoff aligned with the canonical 
 - QUEST 005 code/test commit `bc5fb1e1020381f0780f43db77a3966e3b74718c` (run `51848912707`) passed compilation, live PowerShell collector smoke-test (`status: ok`), and **65/65 unit tests** on Windows Server 2025 / Python 3.14.11 (2026-12-25).
 - Owner's 59/59 local Windows 10 test run and GUI confirmation were completed before the new QUEST 005 code. Do not treat them as local verification of QUEST 005.
 
-The owner ran `python -m compileall -q src tests` and `python -m unittest discover -s tests -v` on Windows 10 on 2026-12-26; all **59/59 tests passed** on the pre-QUEST 005 code. The owner then verified the QUEST 005 GUI behavior live with VPN off and on; both destination-route comparisons matched Windows Find-NetRoute and both snapshots were stable.
+The owner ran `python -m compileall -q src tests` and `python -m unittest discover -s tests -v` on Windows 10 on 2026-12-26; all **59/59 tests passed** on the pre-QUEST 005 code. The owner then verified the QUEST 005 GUI behavior live with VPN off and on; both destination-route comparisons matched Windows Find-NetRoute and both snapshots were stable. The owner also checked `ipv6.google.com`: the system resolver returned no A record, and the Cloudflare resolver returned no A record but did return an AAAA record. The latest code now uses both address families to distinguish an IPv6-only target.
 
 ## Known limitations and deferred work
 
 - Third-party VPN detection is heuristic. Absence of a detected adapter is not proof that no VPN or proxy is active.
-- QUEST 005 now selects the first IPv4 address resolved for the entered target and passes it to Find-NetRoute. Multiple A-record fan-out and IPv6 route analysis remain deferred.
+- QUEST 005 now selects the first IPv4 address resolved for the entered target and passes it to Find-NetRoute. The system DNS check also reports IPv6 answers separately and uses `no_ipv4_records` for IPv6-only names. Multiple A-record fan-out and IPv6 route selection remain deferred.
 - Snapshot consistency is checked by comparing adapter and IPv4-route fingerprints at the start and end of collection. This is not atomic and can miss transient changes that revert before the final read.
 - Local HTTP/SOCKS proxy detection, DNS/WebRTC leak checks, IPv6 route selection, and external VPN egress verification are deferred.
 - Do not record local IP addresses, private interface names, or other private network identifiers in public repository files.
