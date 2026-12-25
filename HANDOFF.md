@@ -19,7 +19,7 @@ This file is the continuity note for continuing work. The repository and committ
 
 ## Current stage
 
-**QUEST 006 — IPv6 transport and full route-table analysis implemented; Windows CI passed (82/82), owner-side Windows 10 verification pending.** The owner verified VPN-off and VPN-on route selection on Windows 10 (2026-12-26): table analysis and Find-NetRoute agreed in both reports and snapshots were stable. The owner confirmed that PowerShell resolves an AAAA record for `ipv6.google.com`, while Python 3.14.7 Winsock `getaddrinfo` fails to return IPv6 for both `google.com` and `ipv6.google.com`. The implementation now queries A/AAAA through Windows DNS Client (`Resolve-DnsName`). Windows CI run `51854952501` passed; owner-side verification of this resolver remains pending.
+**QUEST 006 — IPv6 transport and full route-table analysis implemented and verified from owner Windows 10 reports; follow-up regression fixes committed, CI pending.** The owner verified VPN-off and VPN-on route selection on Windows 10 (2026-12-26): table analysis and Find-NetRoute agreed in both reports and snapshots were stable. The owner confirmed that PowerShell resolves an AAAA record for `ipv6.google.com`, while Python 3.14.7 Winsock `getaddrinfo` fails to return IPv6 for both `google.com` and `ipv6.google.com`. The implementation queries A/AAAA through Windows DNS Client (`Resolve-DnsName`). The owner has now confirmed IPv6-only and dual-stack DNS, stable IPv6 route snapshots with no matching route, and successful IPv4 transport for the dual-stack target. A follow-up preserves wrapped WinError 10051 for `no_route` classification and skips IPv4 HTTP/HTTPS when there is no A-record.
 
 ## Current implementation
 
@@ -28,7 +28,8 @@ This file is the continuity note for continuing work. The repository and committ
 - `main.py` remains the CLI entry point.
 - `src/network_guardian/diagnostic_core.py` contains the existing diagnostics and `run_diagnostics(target)`. It resolves the target domain first and passes the first resolved IPv4 address into the Windows route collector.
 - System DNS resolves A and AAAA independently through Windows DNS Client (`Resolve-DnsName`), returning IPv4 in `addresses` and IPv6 in `ipv6_addresses`. IPv6-only targets use `no_ipv4_records` instead of `nxdomain`.
-- QUEST006 adds separate IPv6 HTTPS/TLS and HTTP checks using numeric AAAA addresses, while preserving hostname SNI and certificate validation; IPv6 Find-NetRoute for the first AAAA; and `tracert -6` for IPv6-only targets. GUI exposes these results separately from IPv4.
+- QUEST006 adds separate IPv6 HTTPS/TLS and HTTP checks using numeric AAAA addresses, while preserving hostname SNI and certificate validation; full IPv6 route-table longest-prefix/metric analysis; default/split-route checks; destination-specific Find-NetRoute comparison; VPN correlation; snapshot consistency; and `tracert -6` for IPv6-only targets.
+- If the system DNS response has no IPv4 A-records, IPv4 HTTP/HTTPS are skipped with `not_available`; IPv6 checks continue independently. Wrapped Winsock 10051 errors are classified as `no_route`.
 - Configured DNS servers, independent Cloudflare UDP/53 A query and answer comparison.
 - External TCP, repeated TCP setup-time sample, HTTPS/TLS, HTTP, gateway ping, and bounded Windows `tracert`.
 - Human-readable and JSON report modes.
@@ -84,10 +85,9 @@ The owner supplied two complete GUI reports from the same Windows 10 machine.
 
 ## Next actions
 
-1. Pull the latest branch, run compileall and the complete unit suite on the owner's Windows 10 installation, then test `ipv6.google.com` in the GUI. Expected DNS result: `no_ipv4_records`, empty `addresses`, populated `ipv6_addresses`.
-2. Confirm CI passes for the latest code.
-3. Confirm Windows CI passes for the latest QUEST006 code and run compileall plus the full test suite on the owner's Windows 10 machine.
-4. In the GUI, test `ipv6.google.com` and a dual-stack target with Happ enabled and disabled. Confirm the IPv6 route status is `not_found` / `no_route` when Windows has no usable IPv6 path, and verify table/Find-NetRoute agreement when a route exists.
+1. Confirm Windows CI passes for the follow-up regression fixes.
+2. Pull the latest branch and run `python -m compileall -q src tests` plus `python -m unittest discover -s tests -v` on the owner's Windows 10 installation.
+3. Re-run the GUI with `ipv6.google.com` and `google.com`; confirm IPv6 WinError 10051 is displayed as `no_route`, and IPv4 HTTP/HTTPS are `not_available` for the IPv6-only target.
 
 ## Documentation
 
