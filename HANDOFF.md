@@ -19,14 +19,14 @@ This file is the continuity note for continuing work. The repository and committ
 
 ## Current stage
 
-**QUEST 004.1.1 — VPN false-positive correction.** Implementation is committed. The owner has now supplied two real GUI reports (VPN on and VPN off), and the main classification behavior matches the expected distinction. The expanded unit suite and full GUI responsiveness check on the owner's machine are still pending. Do not start QUEST 005 until the remaining gate in `TASKS.md` is complete.
+**QUEST 005 — destination-specific IPv4 route analysis.** The owner has verified the prior stage on Windows 10: compileall completed, **59/59 tests passed**, both VPN-on/off GUI reports showed stable snapshots and correct route selection, and the owner confirmed the GUI works correctly. QUEST 005's first implementation is now committed to the development branch; CI and live owner verification of the new destination-specific behavior are pending.
 
 ## Current implementation
 
 ### Diagnostic core
 
 - `main.py` remains the CLI entry point.
-- `src/network_guardian/diagnostic_core.py` contains the existing diagnostics and `run_diagnostics(target)`.
+- `src/network_guardian/diagnostic_core.py` contains the existing diagnostics and `run_diagnostics(target)`. It resolves the target domain first and passes the first resolved IPv4 address into the Windows route collector.
 - System DNS, configured DNS servers, independent Cloudflare UDP/53 A query and answer comparison.
 - External TCP, repeated TCP setup-time sample, HTTPS/TLS, HTTP, gateway ping, and bounded Windows `tracert`.
 - Human-readable and JSON report modes.
@@ -36,7 +36,7 @@ This file is the continuity note for continuing work. The repository and committ
 - `requirements.txt`: PySide6 dependency.
 - `gui.py`: desktop launcher.
 - `src/network_guardian/gui.py`: main window, background QThread worker, overview, «Сеть и VPN», and expert JSON tabs.
-- Owner previously confirmed the window opens. The supplied VPN-on/off reports confirm that the network/VPN tab is producing live adapter and route data. A full responsiveness check during diagnostics remains pending.
+- Owner previously confirmed the window opens. The supplied VPN-on/off reports confirm that the network/VPN tab is producing live adapter and route data. The owner confirmed that the GUI works correctly and remains responsive (2026-12-26).
 
 ### VPN and IPv4 routing
 
@@ -47,12 +47,14 @@ This file is the continuity note for continuing work. The repository and committ
 - If an active profile is not mapped, route-use correlation remains `unknown`.
 - If no Internet-VPN signal is detected and the selected route is known, route use is `no` (meaning no detected VPN interface is selected, not proof that no proxy/undetected tunnel exists).
 - Both per-user and all-user VPN profile queries must succeed before an empty result is treated as a complete profile inventory. A connected result from either query is enough to confirm an active profile.
-- IPv4 routing reports /0 table analysis, split /1 analysis, and Find-NetRoute for 1.1.1.1 separately.
+- IPv4 routing reports /0 table analysis, split /1 analysis, and destination-specific routing separately. Find-NetRoute now receives the first IPv4 address resolved for the user-entered target; when DNS yields no IPv4 address, this destination check is skipped rather than falling back to 1.1.1.1.
 - Multiple /0 candidates on different interfaces are compared only when RouteMetric and InterfaceMetric are both present; their sum is used. InterfaceMetric is collected via Get-NetIPInterface, with a fallback to the numeric Met column from `netsh interface ipv4 show interfaces`. Metric source is exposed to the GUI. Conflicting observations remain unknown. If all /0 candidates belong to one interface, that interface can be identified without claiming a unique next hop. Missing metrics or ties across different interfaces produce `unknown`.
 - The collector compares adapter and IPv4-route fingerprints again at the end of collection. A changed snapshot suppresses VPN and route conclusions; an unavailable final check is marked unverified.
 - This start/end comparison is not atomic and can miss a transient network change that reverts before the final read.
 - Do not rely on `EffectiveMetric` as a guaranteed Get-NetRoute CIM property. It may appear as a calculated field in formatted PowerShell output.
-- Find-NetRoute is destination-specific and is not proof of successful external VPN egress.
+- QUEST 005 applies IPv4 longest-prefix match to the resolved target IP, then compares route + interface metrics among equally specific routes. It reports whether the table-derived interface agrees with Find-NetRoute; ties or incomplete metrics remain unknown.
+- The first implementation analyzes only the first IPv4 A-record returned by the system resolver. Multiple A-record fan-out is deferred.
+- Destination-specific route selection and VPN-interface correlation are not proof of successful external VPN egress.
 
 ## Owner live reports received — 2026-12-25
 
@@ -79,20 +81,11 @@ The owner supplied two complete GUI reports from the same Windows 10 machine.
 
 ## Next actions
 
-1. Owner checks whether the new `netsh interface ipv4 show interfaces` fallback supplies a metric for Happ and whether the GUI displays its source.
-2. Owner verifies the GUI reports a stable snapshot with Happ TUN enabled and disabled. If collection detects a change, the VPN and route conclusions should be unknown.
-3. If all available sources omit the metric, keep the general /0 result as `unknown`; do not synthesize or substitute zero.
-4. Owner runs from the project root:
-
-```bat
-cd /d E:\GitHub\NetworkGuardian
-python -m compileall -q src tests
-python -m unittest discover -s tests -v
-python gui.py
-```
-
-5. Verify GUI responsiveness during a complete diagnostic run.
-6. After these checks, and only then, begin QUEST 005 (destination-specific route analysis).
+1. Wait for the current Windows CI run to finish; it must pass compilation, collector smoke-test, and all unit tests.
+2. Owner pulls the latest development branch and runs the same compile/test commands locally.
+3. Owner opens the GUI, enters a domain, and checks that the destination IPv4, table-selected interface, Find-NetRoute interface, agreement, and VPN correlation are shown.
+4. Repeat with the VPN enabled and disabled. If DNS returns no IPv4 address, the report should say that destination route analysis was skipped rather than silently testing 1.1.1.1.
+5. Review any mismatch between table-derived selection and Find-NetRoute before extending the feature to multiple A records or IPv6.
 
 ## Documentation
 
@@ -105,12 +98,12 @@ Keep README, PROJECT_STATUS, TASKS, and this handoff aligned with the canonical 
 
 GitHub Actions for commit `fc0ce0f` (run `51845173975`) passed compilation, ran the live PowerShell collector successfully (`status: ok`, 6 adapters on the CI runner), and passed **59/59 unit tests** on Windows Server 2025 / Python 3.14.11 (2026-12-25).
 
-The original 20-test suite passed on the owner's Windows machine before QUEST 003/004 changes. The owner has now supplied live VPN-on/off reports, but has not yet supplied the expanded local test output. Do not claim local test-suite verification until the owner provides it.
+The owner ran `python -m compileall -q src tests` and `python -m unittest discover -s tests -v` on Windows 10 on 2026-12-26; all **59/59 tests passed**. The owner also confirmed the GUI works correctly. These checks cover the code before the current QUEST 005 destination-route changes, not the latest branch head.
 
 ## Known limitations and deferred work
 
 - Third-party VPN detection is heuristic. Absence of a detected adapter is not proof that no VPN or proxy is active.
-- The current Find-NetRoute destination is fixed at 1.1.1.1.
+- QUEST 005 now selects the first IPv4 address resolved for the entered target and passes it to Find-NetRoute. Multiple A-record fan-out and IPv6 route analysis remain deferred.
 - Snapshot consistency is checked by comparing adapter and IPv4-route fingerprints at the start and end of collection. This is not atomic and can miss transient changes that revert before the final read.
 - Local HTTP/SOCKS proxy detection, DNS/WebRTC leak checks, IPv6 route selection, and external VPN egress verification are deferred.
 - Do not record local IP addresses, private interface names, or other private network identifiers in public repository files.
