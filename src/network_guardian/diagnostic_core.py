@@ -329,6 +329,23 @@ def _optional_int(value: Any) -> int | None:
         return None
 
 
+_IPV6_DAD_STATE_NAMES = {
+    "0": "invalid",
+    "1": "tentative",
+    "2": "duplicate",
+    "3": "deprecated",
+    "4": "preferred",
+}
+
+
+def _normalize_ipv6_address_state(value: Any) -> str:
+    """Normalize Windows NL_DAD_STATE enum values and their textual names."""
+    if value is None:
+        return "unknown"
+    raw = str(value).strip().lower()
+    return _IPV6_DAD_STATE_NAMES.get(raw, raw if raw in set(_IPV6_DAD_STATE_NAMES.values()) else "unknown")
+
+
 def _interface_metric_values(value: Any) -> tuple[dict[int, int], set[int]]:
     """Return only unambiguous per-interface metrics and indexes with conflicts."""
     observed: dict[int, set[int]] = {}
@@ -1685,7 +1702,8 @@ def _analyze_ipv6_configuration(payload: dict[str, Any], default_route_analysis:
         except ipaddress.AddressValueError:
             continue
         index = _optional_int(item.get("InterfaceIndex"))
-        state = str(item.get("AddressState") or "unknown").strip().lower()
+        raw_state = item.get("AddressState")
+        state = _normalize_ipv6_address_state(raw_state)
         address_state_counts[state] = address_state_counts.get(state, 0) + 1
         if address.is_link_local:
             address_type = "link_local"
@@ -1700,6 +1718,7 @@ def _analyze_ipv6_configuration(payload: dict[str, Any], default_route_analysis:
             "address": raw,
             "address_type": address_type,
             "address_state": state,
+            "address_state_raw": str(raw_state) if raw_state is not None else None,
             "prefix_length": _optional_int(item.get("PrefixLength")),
             "prefix_origin": str(item.get("PrefixOrigin") or "unknown"),
             "active_interface": not active_indexes or index in active_indexes,
