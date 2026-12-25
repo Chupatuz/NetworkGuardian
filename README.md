@@ -126,4 +126,4 @@ python -m unittest discover -s tests -v
 - Traceroute selects Windows tracert -6 for IPv6-only targets and -4 otherwise.
 - IPv6 snapshot consistency is checked independently by comparing initial/final adapter and IPv6-route fingerprints; unstable snapshots suppress route/VPN conclusions.
 - Windows error 10051 is classified as an unavailable IPv6 route rather than a generic connection error.
-- The IPv4 diagnostics remain separate and unchanged. CI and owner-side Windows 10 verification are pending.
+- The IPv4 diagnostics remain separate and unchanged. Windows CI passed on commit 364cf1e (run 51857538951): compile, live collector smoke test, and 82/82 unit tests. Owner-side Windows 10 verification is pending.
