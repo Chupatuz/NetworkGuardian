@@ -120,16 +120,24 @@
 - [x] Owner supplied a VPN-on report: Happ Tunnel detected as `likely_active`; Find-NetRoute for 1.1.1.1 selects its interface.
 - [x] Owner supplied a VPN-off report: VPN `not_detected`; both route checks select Ethernet.
 - [x] Radmin remains classified as overlay networking in both owner reports and does not trigger Internet VPN detection.
+- [x] Add `netsh interface ipv4 show interfaces` as a fallback source for missing InterfaceMetric values.
+- [x] Preserve metric provenance and reject disagreements between route, PowerShell, and netsh observations.
+- [x] Identify the interface when every /0 candidate belongs to the same interface, without claiming a unique next hop.
+- [x] Add start/end adapter and IPv4-route fingerprint comparison; suppress VPN/route conclusions for unstable snapshots.
+- [x] Add regression tests for metric fallback, metric conflicts, same-interface candidates, and unstable snapshots.
+- [x] GitHub Actions for commit `fc0ce0f` (run `51845173975`): compile check, live Windows collector `status: ok`, and **59/59 unit tests passed**.
+- [ ] Owner checks whether netsh returns a usable metric for Happ on Windows 10.
+- [ ] Owner verifies snapshot status is stable with Happ TUN both enabled and disabled.
 - [ ] Owner runs the expanded unit suite on Windows 10.
 - [ ] Owner verifies GUI responsiveness during a full diagnostic run.
 
 ## Next gate — before QUEST 005
 
-- [ ] Investigate why Windows returns no InterfaceMetric for the Happ tunnel interface in the VPN-on snapshot; do not infer or fabricate a value.
-- [ ] Decide whether the collector can obtain a reliable metric from another authoritative Windows query or whether this route must remain `unknown`.
 - [ ] Run `python -m compileall -q src tests` locally.
 - [ ] Run `python -m unittest discover -s tests -v` locally and provide the complete result.
-- [ ] Confirm the two live reports remain consistent after the final corrective changes.
+- [ ] Verify the metric source shown for Happ and confirm no conflicting values are reported.
+- [ ] Confirm both VPN-on and VPN-off reports show a stable snapshot.
+- [ ] Confirm the GUI remains responsive during a complete diagnostic run.
 - [ ] Only after these checks, begin QUEST 005 (destination-specific route analysis).
 
 Deferred: HTTP/SOCKS proxy discovery, DNS/WebRTC leak checks, IPv6 route analysis, and external VPN egress verification.
