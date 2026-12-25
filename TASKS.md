@@ -154,3 +154,6 @@
 - [ ] Run the updated compile check and full test suite on the owner's Windows 10 machine.
 
 Deferred: multiple A-record destination fan-out, IPv6 route selection, local HTTP/SOCKS proxy discovery, DNS/WebRTC leak checks, and external VPN egress verification.
+
+- [x] Follow-up fix: query Windows system DNS separately with AF_INET and AF_INET6. A no-data response for one family (notably Winsock 11004 for an IPv6-only name) no longer prevents collecting the other family.
+- [ ] Owner reruns the IPv6-only target test against this independent-family lookup and confirms the report contains the AAAA address with status `no_ipv4_records`.
