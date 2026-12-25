@@ -4,7 +4,7 @@
 **Date:** 2026-12-26  
 **Current stage:** QUEST 007 — IPv6 configuration and cause-of-no-route diagnosis implemented in the development branch; CI and owner verification pending  
 **Active development branch:** `dev/quest-001-diagnostic-core`  
-**Latest completed QUEST006 Windows CI:** commit `364cf1e1ffec5951da7cea3e51851e5775a557f3`, run `51857538951`: compilation passed, live Windows network collector smoke test passed, and 82/82 unit tests passed. A follow-up fix for wrapped WinError 10051 and skipping IPv4 checks without A-records is now committed; its CI run is pending.
+**Latest QUEST007 Windows CI:** code commit `6d032f1721b37b737e9a27f2d93a6c6cb30f5e3b`, run `51859249947`: compilation passed, live Windows network collector smoke test passed, and 92/92 unit tests passed. The new IPv6 collector fields are covered by unit tests; owner-side live validation remains pending.
 
 ## QUEST 007 — IPv6 configuration and cause-of-no-route diagnosis (implemented; verification pending)
 
