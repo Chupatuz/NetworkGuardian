@@ -140,7 +140,7 @@ class DiagnosticCoreTests(unittest.TestCase):
         response.read.return_value = b""
         with patch("src.network_guardian.diagnostic_core._connect_ipv6", return_value=(raw, "2001:db8::10")), \
              patch("src.network_guardian.diagnostic_core.ssl.create_default_context", return_value=context), \
-             patch("http.client.HTTPSConnection.request"), \
+             patch("http.client.HTTPSConnection.request", side_effect=lambda connection, *args, **kwargs: connection.connect()), \
              patch("http.client.HTTPSConnection.getresponse", return_value=response):
             result = check_http_ipv6("ipv6.example", ["2001:db8::10"])
         self.assertEqual(result["status"], "ok")
@@ -1132,10 +1132,14 @@ class DiagnosticCoreTests(unittest.TestCase):
              patch("src.network_guardian.diagnostic_core.compare_dns_results", return_value={"status": "same"}), \
              patch("src.network_guardian.diagnostic_core.check_https", return_value={"status": "error"}), \
              patch("src.network_guardian.diagnostic_core.check_http", return_value={"status": "error"}), \
-             patch("src.network_guardian.diagnostic_core.check_route", return_value={"status": "error"}):
+             patch("src.network_guardian.diagnostic_core.check_route", return_value={"status": "error"}) as route_check, \
+             patch("src.network_guardian.diagnostic_core.check_ipv6_route", return_value={"status": "selected"}) as ipv6_route:
             report = run_diagnostics("ipv6-only.example")
         collect.assert_called_once_with(destination_ip=None)
         self.assertEqual(report["checks"]["dns"]["status"], "no_ipv4_records")
+        route_check.assert_called_once_with("ipv6-only.example", address_family=6)
+        ipv6_route.assert_called_once_with("2001:db8::10")
+        self.assertEqual(report["checks"]["https_ipv6"]["status"], "not_available")
 
 
 if __name__ == "__main__":
