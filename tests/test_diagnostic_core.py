@@ -682,6 +682,14 @@ class DiagnosticCoreTests(unittest.TestCase):
             {8: 25, 39: 5, 55: 35},
         )
 
+    def test_netsh_parser_rejects_conflicting_duplicate_interface_metrics(self):
+        output = """Idx Met MTU State Name
+ 39   5 1500 connected Tunnel
+ 39  10 1500 connected Tunnel
+  8  25 1500 connected Ethernet
+"""
+        self.assertEqual(_parse_netsh_ipv4_interface_metrics(output), {8: 25})
+
     def test_netsh_metric_fallback_resolves_missing_happ_interface_metric(self):
         result = parse_network_snapshot({
             "adapters": [
