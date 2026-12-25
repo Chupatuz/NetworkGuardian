@@ -19,7 +19,7 @@ This file is the continuity note for continuing work. The repository and committ
 
 ## Current stage
 
-**QUEST 006 — initial IPv6 transport and destination-route diagnostics (verification pending).** The owner verified VPN-off and VPN-on route selection on Windows 10 (2026-12-26): table analysis and Find-NetRoute agreed in both reports and snapshots were stable. The owner confirmed that PowerShell resolves an AAAA record for `ipv6.google.com`, while Python 3.14.7 Winsock `getaddrinfo` fails to return IPv6 for both `google.com` and `ipv6.google.com`. The implementation now queries A/AAAA through Windows DNS Client (`Resolve-DnsName`). Windows CI run `51854952501` passed; owner-side verification of this resolver remains pending.
+**QUEST 006 — IPv6 transport and full route-table analysis implemented; Windows CI and owner verification pending.** The owner verified VPN-off and VPN-on route selection on Windows 10 (2026-12-26): table analysis and Find-NetRoute agreed in both reports and snapshots were stable. The owner confirmed that PowerShell resolves an AAAA record for `ipv6.google.com`, while Python 3.14.7 Winsock `getaddrinfo` fails to return IPv6 for both `google.com` and `ipv6.google.com`. The implementation now queries A/AAAA through Windows DNS Client (`Resolve-DnsName`). Windows CI run `51854952501` passed; owner-side verification of this resolver remains pending.
 
 ## Current implementation
 
@@ -86,8 +86,8 @@ The owner supplied two complete GUI reports from the same Windows 10 machine.
 
 1. Pull the latest branch, run compileall and the complete unit suite on the owner's Windows 10 installation, then test `ipv6.google.com` in the GUI. Expected DNS result: `no_ipv4_records`, empty `addresses`, populated `ipv6_addresses`.
 2. Confirm CI passes for the latest code.
-3. Run Windows CI and owner-side Windows 10 validation for QUEST006. Check `ipv6.google.com` and a dual-stack target with Happ enabled/disabled.
-4. Extend IPv6 route analysis to full prefix/metric selection, split-tunnel detection, VPN correlation, and snapshot consistency.
+3. Confirm Windows CI passes for the latest QUEST006 code and run compileall plus the full test suite on the owner's Windows 10 machine.
+4. In the GUI, test `ipv6.google.com` and a dual-stack target with Happ enabled and disabled. Confirm the IPv6 route status is `not_found` / `no_route` when Windows has no usable IPv6 path, and verify table/Find-NetRoute agreement when a route exists.
 
 ## Documentation
 
@@ -107,9 +107,9 @@ The owner ran `python -m compileall -q src tests` and `python -m unittest discov
 ## Known limitations and deferred work
 
 - Third-party VPN detection is heuristic. Absence of a detected adapter is not proof that no VPN or proxy is active.
-- QUEST005 selects the first IPv4 A-record for its IPv4 route analysis. QUEST006 now performs IPv6 HTTPS/HTTP and destination-specific Find-NetRoute for the first AAAA, but does not yet analyze the full IPv6 route table or correlate IPv6 routes with VPN state.
+- QUEST005 selects the first IPv4 A-record for its IPv4 route analysis. QUEST006 now performs IPv6 HTTPS/HTTP, full IPv6 longest-prefix/metric route-table analysis, split-tunnel detection, destination-specific Find-NetRoute comparison, VPN-interface correlation, and IPv6 snapshot consistency checks. Multiple AAAA fan-out remains deferred.
 - Snapshot consistency is checked by comparing adapter and IPv4-route fingerprints at the start and end of collection. This is not atomic and can miss transient changes that revert before the final read.
-- Local HTTP/SOCKS proxy detection, DNS/WebRTC leak checks, IPv6 route selection, and external VPN egress verification are deferred.
+- Local HTTP/SOCKS proxy detection, DNS/WebRTC leak checks, independent UDP AAAA comparison, multiple-AAAA fan-out, and external VPN egress verification are deferred.
 - Do not record local IP addresses, private interface names, or other private network identifiers in public repository files.
 
 ## Working rules
@@ -130,4 +130,4 @@ The owner confirmed that PowerShell resolves the AAAA record for `ipv6.google.co
 - TLS still uses the original hostname for SNI and certificate validation; the numeric IPv6 address is used only for the TCP socket destination.
 - IPv6 Find-NetRoute is a separate PowerShell query and is not included in the existing IPv4 snapshot fingerprint. Treat its result as a Windows destination-route selection only.
 - IPv6 traceroute uses `tracert -6`; IPv4 continues using `tracert -4`.
-- New code and tests have been committed, but CI and owner-side Windows 10 validation are still required. Do not claim these checks passed until verified.
+- The expanded IPv6 route-table implementation and regression tests have now been committed. Windows CI and owner-side Windows 10 validation are still required. Do not claim these checks passed until verified.
