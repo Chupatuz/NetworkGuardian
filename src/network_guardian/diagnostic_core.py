@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import http.client
+import ipaddress
 import json
 import re
 import socket
@@ -634,6 +635,87 @@ def _route_metric(route: dict[str, Any]) -> int | None:
     return route_metric + interface_metric
 
 
+def _analyze_destination_route(
+    destination_ip: str | None, routes: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Apply IPv4 longest-prefix match, then comparable Windows route metrics."""
+    if not destination_ip:
+        return {
+            "status": "unavailable", "destination_ip": None,
+            "selected_interface_index": None, "message": "IPv4-адрес назначения не определён; анализ маршрута пропущен.",
+            "candidates": [],
+        }
+    try:
+        destination = ipaddress.IPv4Address(destination_ip)
+    except ipaddress.AddressValueError:
+        return {
+            "status": "invalid_destination", "destination_ip": destination_ip,
+            "selected_interface_index": None, "message": "Некорректный IPv4-адрес назначения.",
+            "candidates": [],
+        }
+
+    matches = []
+    for route in routes:
+        try:
+            network = ipaddress.IPv4Network(
+                str(route.get("DestinationPrefix") or ""), strict=False
+            )
+        except (ipaddress.AddressValueError, ipaddress.NetmaskValueError, ValueError):
+            continue
+        if destination in network:
+            matches.append((network.prefixlen, _route_metric(route),
+                            _optional_int(route.get("InterfaceIndex")), route, str(network)))
+
+    if not matches:
+        return {
+            "status": "not_found", "destination_ip": str(destination),
+            "selected_interface_index": None,
+            "message": "В собранной таблице нет маршрута, соответствующего адресу назначения.",
+            "candidates": [],
+        }
+
+    longest_prefix = max(item[0] for item in matches)
+    best = [item for item in matches if item[0] == longest_prefix]
+    indexes = {item[2] for item in best}
+    selected = None
+    method = "longest_prefix_match"
+    if len(indexes) == 1 and None not in indexes:
+        selected = next(iter(indexes))
+    elif all(item[1] is not None and item[2] is not None for item in best):
+        minimum = min(item[1] for item in best)
+        winners = [item for item in best if item[1] == minimum]
+        winner_indexes = {item[2] for item in winners}
+        if len(winner_indexes) == 1 and None not in winner_indexes:
+            selected = next(iter(winner_indexes))
+            method = "longest_prefix_then_metric"
+
+    candidates = [
+        {
+            "destination_prefix": item[4],
+            "interface_index": item[2],
+            "route_metric": _optional_int(item[3].get("RouteMetric")),
+            "interface_metric": _optional_int(item[3].get("InterfaceMetric")),
+            "interface_metric_source": item[3].get("InterfaceMetricSource"),
+            "effective_metric": item[1],
+            "next_hop": item[3].get("NextHop"),
+        }
+        for item in best
+    ]
+    return {
+        "status": "selected" if selected is not None else "unknown",
+        "destination_ip": str(destination),
+        "selected_interface_index": selected,
+        "prefix_length": longest_prefix,
+        "method": method,
+        "message": (
+            f"Для {destination} выбран наиболее специфичный маршрут /{longest_prefix}."
+            if selected is not None else
+            f"Для {destination} найден маршрут /{longest_prefix}, но интерфейс нельзя выбрать однозначно: метрики неполные или равны."
+        ),
+        "candidates": candidates,
+    }
+
+
 def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     """Return independent VPN-state and Windows IPv4 route-selection results."""
     if not isinstance(payload, dict):
@@ -865,6 +947,23 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             "destination": str(payload.get("find_net_route_destination") or "1.1.1.1"),
             "interface_index": None, "message": "Результат Find-NetRoute недоступен.",
         }
+    destination_ip = payload.get("find_net_route_destination")
+    destination_analysis = _analyze_destination_route(destination_ip, all_routes)
+    find_index = find_route.get("interface_index")
+    if destination_analysis.get("status") == "selected" and find_index is not None:
+        destination_analysis["windows_find_net_route_interface_index"] = find_index
+        destination_analysis["agreement"] = (
+            "match" if destination_analysis["selected_interface_index"] == find_index
+            else "mismatch"
+        )
+        if destination_analysis["agreement"] == "mismatch":
+            destination_analysis["message"] += (
+                " Внимание: результат Find-NetRoute отличается от анализа собранной таблицы."
+            )
+    else:
+        destination_analysis["windows_find_net_route_interface_index"] = find_index
+        destination_analysis["agreement"] = "unverified"
+
     snapshot_consistent = payload.get("snapshot_consistent")
     snapshot_consistency = {
         "status": "stable" if snapshot_consistent is True else (
@@ -906,6 +1005,12 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             "status": "unstable_snapshot",
             "interface_index": None,
             "traffic_through_detected_vpn": "unknown",
+            "message": snapshot_consistency["message"],
+        })
+        destination_analysis.update({
+            "status": "unstable_snapshot",
+            "selected_interface_index": None,
+            "agreement": "unverified",
             "message": snapshot_consistency["message"],
         })
 
@@ -979,6 +1084,7 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
         "split_tunnel_analysis": split_analysis,
         "ipv4_route_selection": ipv4_selection,
         "find_net_route": find_route,
+        "destination_route_analysis": destination_analysis,
     }
     result["snapshot_consistency"] = snapshot_consistency
     if snapshot_consistent is False:
@@ -992,10 +1098,19 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     return result
 
 
-def get_network_interfaces() -> dict[str, Any]:
-    """Collect Windows adapter metadata, addresses, DNS, routes, and VPN sessions."""
+def get_network_interfaces(destination_ip: str | None = EXTERNAL_TEST_IP) -> dict[str, Any]:
+    """Collect Windows network state and ask Windows for the route to one IPv4 destination."""
+    if destination_ip is not None:
+        try:
+            destination_ip = str(ipaddress.IPv4Address(destination_ip))
+        except ipaddress.AddressValueError:
+            return {"status": "error", "adapters": [],
+                    "vpn": {"status": "unknown", "traffic_through_vpn": "unknown"},
+                    "message": "Для анализа маршрута требуется корректный IPv4-адрес назначения."}
+    route_target_ps = "'" + destination_ip + "'" if destination_ip else "$null"
     command = r"""
 $ErrorActionPreference = 'Stop'
+$routeTarget = __ROUTE_TARGET__
 $adapters = @(); $configurations = @(); $routes = @(); $ipv4Routes = @(); $findNetRoute = $null; $interfaceMetrics = @(); $netshIPv4Interfaces = ''; $vpnConnections = @(); $ipAddresses = @(); $dnsServers = @()
 $userVpnQuerySucceeded = $false; $allUserVpnQuerySucceeded = $false; $vpnCollectionSucceeded = $false
 $snapshotConsistent = $null; $snapshotConsistencyError = $null
@@ -1004,7 +1119,7 @@ try { $adapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,Interface
 try { $configurations = @(Get-NetIPConfiguration -All | Select-Object InterfaceIndex,InterfaceAlias,IPv4Address,IPv6Address,IPv4DefaultGateway,IPv6DefaultGateway,DNSServer) } catch { $errors += $_.Exception.Message }
 try { $routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Select-Object InterfaceIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric) } catch { $errors += $_.Exception.Message }
 try { $ipv4Routes = @(Get-NetRoute -AddressFamily IPv4 | Select-Object InterfaceIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric) } catch { $errors += $_.Exception.Message }
-try { $found = @(Find-NetRoute -RemoteIPAddress '1.1.1.1' -ErrorAction Stop); $findNetRoute = @($found | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_NetRoute' } | Select-Object -First 1 InterfaceIndex,ifIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric) | Select-Object -First 1 } catch { $findNetRoute = $null }
+if ($null -ne $routeTarget) { try { $found = @(Find-NetRoute -RemoteIPAddress $routeTarget -ErrorAction Stop); $findNetRoute = @($found | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_NetRoute' } | Select-Object -First 1 InterfaceIndex,ifIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric) | Select-Object -First 1 } catch { $findNetRoute = $null } }
 try { $interfaceMetrics = @(Get-NetIPInterface -AddressFamily IPv4 | Select-Object InterfaceIndex,InterfaceMetric) } catch { $errors += $_.Exception.Message }
 try { $netshIPv4Interfaces = (& netsh.exe interface ipv4 show interfaces 2>$null | Out-String) } catch { $netshIPv4Interfaces = '' }
 try { $ipAddresses = @(Get-NetIPAddress -ErrorAction Stop | Where-Object { $_.AddressState -eq 'Preferred' -and $_.IPAddress -notlike '169.254*' } | Select-Object InterfaceIndex,IPAddress,AddressFamily) } catch { $errors += $_.Exception.Message }
@@ -1025,8 +1140,9 @@ try {
     $snapshotConsistencyError = $_.Exception.Message
     $snapshotConsistent = $null
 }
-[PSCustomObject]@{ adapters=$adapters; configurations=$configurations; ip_addresses=$ipAddresses; dns_servers=$dnsServers; default_routes=$routes; ipv4_routes=$ipv4Routes; find_net_route=$findNetRoute; find_net_route_destination='1.1.1.1'; interface_metrics=$interfaceMetrics; netsh_ipv4_interfaces=$netshIPv4Interfaces; vpn_connections=$vpnConnections; vpn_collection_succeeded=$vpnCollectionSucceeded; snapshot_consistent=$snapshotConsistent; snapshot_consistency_error=$snapshotConsistencyError; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
+[PSCustomObject]@{ adapters=$adapters; configurations=$configurations; ip_addresses=$ipAddresses; dns_servers=$dnsServers; default_routes=$routes; ipv4_routes=$ipv4Routes; find_net_route=$findNetRoute; find_net_route_destination=$routeTarget; interface_metrics=$interfaceMetrics; netsh_ipv4_interfaces=$netshIPv4Interfaces; vpn_connections=$vpnConnections; vpn_collection_succeeded=$vpnCollectionSucceeded; snapshot_consistent=$snapshotConsistent; snapshot_consistency_error=$snapshotConsistencyError; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
 """
+    command = command.replace("__ROUTE_TARGET__", route_target_ps)
     try:
         utf8_command = "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); " + command
         completed = subprocess.run(
@@ -1250,7 +1366,12 @@ def run_diagnostics(target: str = DEFAULT_TARGET) -> dict[str, Any]:
 
     checks: dict[str, Any] = {}
     checks["gateway"] = check_gateway(gateway)
-    interfaces, interfaces_elapsed = _timed_check(get_network_interfaces)
+    dns, dns_elapsed = _timed_check(lambda: check_dns(target))
+    dns["duration_ms"] = dns_elapsed
+    destination_ip = next(iter(dns.get("addresses", [])), None) if dns.get("status") == "ok" else None
+    interfaces, interfaces_elapsed = _timed_check(
+        lambda: get_network_interfaces(destination_ip=destination_ip)
+    )
     interfaces["duration_ms"] = interfaces_elapsed
 
     external, elapsed = _timed_check(check_external_connection)
@@ -1261,8 +1382,6 @@ def run_diagnostics(target: str = DEFAULT_TARGET) -> dict[str, Any]:
     stability["duration_ms"] = elapsed
     checks["connection_stability"] = stability
 
-    dns, elapsed = _timed_check(lambda: check_dns(target))
-    dns["duration_ms"] = elapsed
     configured_dns, configured_elapsed = _timed_check(get_configured_dns_servers)
     configured_dns["duration_ms"] = configured_elapsed
     independent_dns, independent_elapsed = _timed_check(lambda: check_dns_over_udp(target))
