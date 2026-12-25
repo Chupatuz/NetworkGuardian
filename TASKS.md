@@ -133,6 +133,17 @@
 
 ## QUEST 007 — IPv6 configuration and cause-of-no-route diagnosis
 
+### QUEST007 follow-up — address-state visibility
+
+- [x] Preserve the full assigned IPv6 address inventory with interface index, address type, AddressState, prefix length, prefix origin, and whether the interface is active.
+- [x] Count assigned unicast addresses separately from Preferred addresses; count link-local addresses regardless of address state.
+- [x] Expose active interfaces whose IPv6 binding state could not be collected.
+- [x] Show address-state counts and binding-evidence gaps in the GUI.
+- [x] Add regression tests for Deprecated ULA, Preferred link-local, and missing active-interface binding evidence.
+- [ ] Windows CI for follow-up commit `f111ea80cf84b7c58ebe29108fa9b4dbd7265ad2`.
+- [ ] Owner reruns the GUI diagnostic and supplies the expanded `ipv6_configuration_diagnosis` result.
+
+
 **Status: implemented; Windows CI passed (92/92), owner-side Windows 10 verification pending.**
 
 - [x] Collect per-interface IPv6 binding state through Windows Get-NetAdapterBinding (ms_tcpip6).
