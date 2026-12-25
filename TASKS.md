@@ -87,8 +87,11 @@
 - [x] Receive and review owner's live VPN-on and VPN-off reports (2026-12-25).
 - [x] Confirm Find-NetRoute selects the Happ Tunnel interface for 1.1.1.1 in the VPN-on report.
 - [x] Confirm both /0 analysis and Find-NetRoute select Ethernet in the VPN-off report.
-- [ ] Investigate missing InterfaceMetric for the Happ /0 route; preserve `unknown` until the metric is reliably available.
-- [ ] Run the expanded unit suite on the owner's Windows 10 installation.
+- [x] Add a `netsh interface ipv4 show interfaces` fallback for InterfaceMetric when `Get-NetIPInterface` has no value.
+- [x] Expose metric provenance in normalized route data and the GUI.
+- [x] Add tests for netsh parsing, fallback selection, conflicting observations, duplicate null entries, and same-interface route candidates.
+- [ ] Owner verifies whether netsh returns a usable metric for Happ on Windows 10. If not, retain `unknown` when competing interfaces cannot be compared.
+- [ ] Run the expanded unit suite on the owner's Windows 10 installation (latest CI must first be green).
 - [ ] Confirm GUI responsiveness during a complete diagnostic run.
 
 ## QUEST 004.1 — Correctness & Documentation
