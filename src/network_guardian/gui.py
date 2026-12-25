@@ -34,6 +34,7 @@ STATUS_LABELS = {
     "connection_error": "Ошибка соединения",
     "nxdomain": "Домен не найден",
     "no_records": "Нет записей",
+    "not_available": "Не применимо",
     "no_ipv4_records": "Есть IPv6, нет IPv4",
     "no_route": "Нет IPv6-маршрута",
     "not_found": "Маршрут не найден",
