@@ -105,7 +105,7 @@ python -m unittest discover -s tests -v
 - Если DNS не вернул IPv4-адрес, анализ IPv4-маршрута к сайту пропускается; приложение не подменяет адрес назначения контрольным IP. В GUI явно указано, что `Find-NetRoute` не выполнялся из-за отсутствия IPv4-адреса.
 - Результат показывает выбор маршрута в Windows, но не подтверждает успешную передачу данных или внешний IP VPN.
 
-На текущем этапе анализируется первый IPv4-адрес из DNS-ответа. Само обнаружение AAAA уже выполняется, но выбор IPv6-маршрута ещё не реализован. Обработка нескольких A-записей и IPv6 route selection будет отдельным расширением.
+На текущем этапе анализируется первый IPv4-адрес из DNS-ответа. Для IPv6 добавлены отдельные TCP/TLS и HTTPS-проверки по AAAA-адресам, Windows Find-NetRoute для конкретного IPv6-адреса и IPv6-вариант tracert. IPv6-подключение выполняется к проверенному числовому адресу, при этом TLS SNI и проверка сертификата используют исходное имя узла.
 
 ## Ограничения
 
@@ -114,6 +114,14 @@ python -m unittest discover -s tests -v
 - Traceroute может не получить ответ от отдельных маршрутизаторов из-за фильтрации.
 - HTTP-коды 403/404 означают, что сервер ответил; сами по себе они не доказывают сетевую недоступность.
 - Сторонние VPN-клиенты и прокси-режимы могут не публиковать распознаваемые системные признаки.
-- Текущая версия не обнаруживает локальные HTTP/SOCKS-прокси, DNS/WebRTC leaks, IPv6 route selection и внешний VPN egress IP.
+- IPv6-маршрут пока проверяется отдельным вызовом Windows Find-NetRoute; полного анализа таблицы IPv6-префиксов, метрик, split-tunnel и корреляции IPv6-интерфейса с VPN ещё нет.
 - Программа не делает выводов о блокировке ресурса по одному неудачному тесту.
 - Сетевые настройки не изменяются.
+
+
+## QUEST 006 — IPv6 (implementation in progress)
+
+- IPv6 HTTPS/TLS and HTTP checks use AAAA addresses returned by Windows DNS Client; TLS hostname verification and SNI remain bound to the original hostname.
+- IPv6 route lookup uses Windows Find-NetRoute for the first resolved AAAA address. This is a destination-specific Windows decision, not a full IPv6 route-table analysis and not proof of VPN egress.
+- Traceroute selects Windows tracert -6 for IPv6-only targets and -4 otherwise.
+- The IPv4 diagnostics remain separate and unchanged. CI and owner-side Windows 10 verification are pending.
