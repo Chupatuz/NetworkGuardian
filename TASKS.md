@@ -146,7 +146,7 @@
 - [x] Preserve unknown when the snapshot is unstable/unverified or evidence is incomplete.
 - [x] Show the cause and confidence in the «Сеть и VPN» GUI section.
 - [x] Add regression tests for disabled binding, link-local-only, missing default route, destination-specific route, gateway reply/no-reply, and unstable snapshots.
-- [ ] Verify Windows CI compilation, live collector smoke test, and complete unit suite.
+- [x] Windows CI for final QUEST007 code commit 6d032f1 (run 51859249947): compilation passed, live Windows network collector smoke test passed, and 92/92 unit tests passed.
 - [ ] Pull the branch and validate the new live IPv6 configuration fields on owner Windows 10 with IPv6 enabled and disabled.
 
 **Interpretation boundary:** gateway_no_reply means only that one ICMPv6 echo request received no response. Firewalls and router policy can suppress ICMPv6; the app must not call the gateway unreachable based on this alone. The code does not change Windows network settings.
