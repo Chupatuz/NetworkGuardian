@@ -1343,6 +1343,59 @@ class IPv6RouteTableTests(unittest.TestCase):
         self.assertIn("AddressState", result["message"])
         self.assertEqual(result["address_inventory"][1]["address_type"], "unique_local")
 
+    def test_ipv6_diagnosis_normalizes_all_numeric_windows_dad_states(self):
+        from src.network_guardian.diagnostic_core import _analyze_ipv6_configuration
+
+        result = _analyze_ipv6_configuration({
+            "snapshot_consistent": True,
+            "adapters": [{"ifIndex": 8, "Status": "Up"}],
+            "ip_interfaces": [{"InterfaceIndex": 8, "ConnectionState": "Connected"}],
+            "ipv6_bindings": [{"InterfaceIndex": 8, "Enabled": True}],
+            "ip_addresses": [
+                {"InterfaceIndex": 8, "IPAddress": "2001:db8::10", "AddressState": "0"},
+                {"InterfaceIndex": 8, "IPAddress": "2001:db8::11", "AddressState": 1},
+                {"InterfaceIndex": 8, "IPAddress": "2001:db8::12", "AddressState": "2"},
+                {"InterfaceIndex": 8, "IPAddress": "2001:db8::13", "AddressState": 3},
+                {"InterfaceIndex": 8, "IPAddress": "2001:db8::14", "AddressState": "4"},
+            ],
+        }, {"status": "not_found"}, {"status": "not_found"})
+
+        self.assertEqual(result["address_state_counts"], {
+            "invalid": 1,
+            "tentative": 1,
+            "duplicate": 1,
+            "deprecated": 1,
+            "preferred": 1,
+        })
+        self.assertEqual(result["assigned_unicast_address_count"], 5)
+        self.assertEqual(result["usable_unicast_address_count"], 1)
+        self.assertEqual(result["reason"], "no_default_route")
+        self.assertEqual(
+            [item["address_state"] for item in result["address_inventory"]],
+            ["invalid", "tentative", "duplicate", "deprecated", "preferred"],
+        )
+        self.assertEqual(result["address_inventory"][-1]["address_state_raw"], "4")
+        self.assertTrue(result["address_inventory"][-1]["preferred"])
+
+    def test_ipv6_diagnosis_accepts_textual_and_numeric_preferred_state(self):
+        from src.network_guardian.diagnostic_core import _analyze_ipv6_configuration
+
+        payload = {
+            "snapshot_consistent": True,
+            "adapters": [{"ifIndex": 8, "Status": "Up"}],
+            "ip_interfaces": [{"InterfaceIndex": 8, "ConnectionState": "Connected"}],
+            "ipv6_bindings": [{"InterfaceIndex": 8, "Enabled": True}],
+            "ip_addresses": [
+                {"InterfaceIndex": 8, "IPAddress": "2001:db8::20", "AddressState": "Preferred"},
+                {"InterfaceIndex": 8, "IPAddress": "2001:db8::21", "AddressState": 4},
+            ],
+        }
+        result = _analyze_ipv6_configuration(
+            payload, {"status": "not_found"}, {"status": "not_found"}
+        )
+        self.assertEqual(result["usable_unicast_address_count"], 2)
+        self.assertEqual(result["address_state_counts"], {"preferred": 2})
+
     def test_ipv6_diagnosis_reports_active_interfaces_without_binding_evidence(self):
         from src.network_guardian.diagnostic_core import _analyze_ipv6_configuration
         result = _analyze_ipv6_configuration({
