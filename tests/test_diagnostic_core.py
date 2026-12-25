@@ -682,6 +682,56 @@ class DiagnosticCoreTests(unittest.TestCase):
             {8: 25, 39: 5, 55: 35},
         )
 
+    def test_unstable_network_snapshot_suppresses_vpn_and_route_conclusions(self):
+        result = parse_network_snapshot({
+            "adapters": [
+                {"Name": "Tunnel", "InterfaceDescription": "Wintun Tunnel", "ifIndex": 42,
+                 "Status": "Up", "Virtual": True, "HardwareInterface": False},
+                {"Name": "Ethernet", "InterfaceDescription": "Ethernet Controller", "ifIndex": 7,
+                 "Status": "Up", "Virtual": False, "HardwareInterface": True},
+            ],
+            "configurations": [],
+            "default_routes": [
+                {"InterfaceIndex": 42, "NextHop": "0.0.0.0", "RouteMetric": 1, "InterfaceMetric": 1},
+                {"InterfaceIndex": 7, "NextHop": "192.0.2.1", "RouteMetric": 10, "InterfaceMetric": 10},
+            ],
+            "ipv4_routes": [
+                {"InterfaceIndex": 42, "DestinationPrefix": "0.0.0.0/0",
+                 "NextHop": "0.0.0.0", "RouteMetric": 1, "InterfaceMetric": 1},
+                {"InterfaceIndex": 7, "DestinationPrefix": "0.0.0.0/0",
+                 "NextHop": "192.0.2.1", "RouteMetric": 10, "InterfaceMetric": 10},
+            ],
+            "find_net_route": {"InterfaceIndex": 42, "DestinationPrefix": "0.0.0.0/0"},
+            "vpn_connections": [],
+            "snapshot_consistent": False,
+        })
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["snapshot_consistency"]["status"], "unstable")
+        self.assertEqual(result["vpn"]["status"], "unknown")
+        self.assertEqual(result["vpn"]["traffic_through_vpn"], "unknown")
+        self.assertEqual(result["ipv4_routing"]["default_route_analysis"]["status"], "unstable_snapshot")
+        self.assertEqual(result["ipv4_routing"]["split_tunnel_analysis"]["status"], "unstable_snapshot")
+        self.assertEqual(result["ipv4_routing"]["ipv4_route_selection"]["status"], "unstable_snapshot")
+        self.assertEqual(result["ipv4_routing"]["find_net_route"]["status"], "unstable_snapshot")
+        self.assertIsNone(result["primary_default_route"])
+
+    def test_stable_network_snapshot_is_reported_without_downgrading_results(self):
+        result = parse_network_snapshot({
+            "adapters": [{"Name": "Ethernet", "InterfaceDescription": "Ethernet Controller",
+                          "ifIndex": 7, "Status": "Up", "Virtual": False,
+                          "HardwareInterface": True}],
+            "configurations": [],
+            "default_routes": [
+                {"InterfaceIndex": 7, "NextHop": "192.0.2.1", "RouteMetric": 1,
+                 "InterfaceMetric": 25},
+            ],
+            "vpn_connections": [],
+            "snapshot_consistent": True,
+        })
+        self.assertEqual(result["snapshot_consistency"]["status"], "stable")
+        self.assertEqual(result["ipv4_routing"]["default_route_analysis"]["status"], "selected")
+        self.assertEqual(result["status"], "ok")
+
     def test_netsh_parser_rejects_conflicting_duplicate_interface_metrics(self):
         output = """Idx Met MTU State Name
  39   5 1500 connected Tunnel
@@ -864,6 +914,8 @@ class DiagnosticCoreTests(unittest.TestCase):
         command = run.call_args.args[0][-1]
         self.assertIn("netsh.exe interface ipv4 show interfaces", command)
         self.assertIn("netsh_ipv4_interfaces=$netshIPv4Interfaces", command)
+        self.assertIn("snapshot_consistent=$snapshotConsistent", command)
+        self.assertIn("$finalIPv4Routes = @(Get-NetRoute -AddressFamily IPv4", command)
 
 
 if __name__ == "__main__":
