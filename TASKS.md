@@ -225,4 +225,4 @@ Deferred: multiple A-record destination fan-out, IPv6 route selection, local HTT
 - [x] Count address states by normalized names so numeric PowerShell JSON output cannot be mistaken for an unknown/non-Preferred state.
 - [x] Show normalized and raw address-state values in the GUI.
 - [x] Add regression coverage for all five numeric states and for textual/numeric Preferred equivalence.
-- [ ] Windows CI and owner-side Windows 10 verification for this correction.
+- [x] Windows CI run 51860260910: compile passed, live Windows collector smoke test passed, and 96/96 unit tests passed. Owner-side Windows 10 verification remains pending.
