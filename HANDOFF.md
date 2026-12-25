@@ -19,7 +19,7 @@ This file is the continuity note for continuing work. The repository and committ
 
 ## Current stage
 
-**QUEST 006 — IPv6 transport and full route-table analysis implemented; Windows CI and owner verification pending.** The owner verified VPN-off and VPN-on route selection on Windows 10 (2026-12-26): table analysis and Find-NetRoute agreed in both reports and snapshots were stable. The owner confirmed that PowerShell resolves an AAAA record for `ipv6.google.com`, while Python 3.14.7 Winsock `getaddrinfo` fails to return IPv6 for both `google.com` and `ipv6.google.com`. The implementation now queries A/AAAA through Windows DNS Client (`Resolve-DnsName`). Windows CI run `51854952501` passed; owner-side verification of this resolver remains pending.
+**QUEST 006 — IPv6 transport and full route-table analysis implemented; Windows CI passed (82/82), owner-side Windows 10 verification pending.** The owner verified VPN-off and VPN-on route selection on Windows 10 (2026-12-26): table analysis and Find-NetRoute agreed in both reports and snapshots were stable. The owner confirmed that PowerShell resolves an AAAA record for `ipv6.google.com`, while Python 3.14.7 Winsock `getaddrinfo` fails to return IPv6 for both `google.com` and `ipv6.google.com`. The implementation now queries A/AAAA through Windows DNS Client (`Resolve-DnsName`). Windows CI run `51854952501` passed; owner-side verification of this resolver remains pending.
 
 ## Current implementation
 
@@ -130,4 +130,4 @@ The owner confirmed that PowerShell resolves the AAAA record for `ipv6.google.co
 - TLS still uses the original hostname for SNI and certificate validation; the numeric IPv6 address is used only for the TCP socket destination.
 - IPv6 Find-NetRoute is a separate PowerShell query and is not included in the existing IPv4 snapshot fingerprint. Treat its result as a Windows destination-route selection only.
 - IPv6 traceroute uses `tracert -6`; IPv4 continues using `tracert -4`.
-- The expanded IPv6 route-table implementation and regression tests have now been committed. Windows CI and owner-side Windows 10 validation are still required. Do not claim these checks passed until verified.
+- The expanded IPv6 route-table implementation and regression tests have been committed. Windows CI run `51857538951` passed compilation, live collector smoke test, and 82/82 unit tests. Owner-side Windows 10 validation remains required.
