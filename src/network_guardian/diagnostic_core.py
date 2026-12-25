@@ -1426,7 +1426,7 @@ $aaaa = Get-DnsAddressResult 'AAAA'
 
 def _connect_ipv6(hostname: str, port: int, addresses: list[str]) -> tuple[socket.socket, str]:
     """Connect to a validated IPv6 literal, bypassing broken Winsock name resolution."""
-    errors = []
+    errors: list[OSError] = []
     for value in addresses:
         try:
             address = ipaddress.ip_address(str(value).split("%", 1)[0])
@@ -1440,21 +1440,40 @@ def _connect_ipv6(hostname: str, port: int, addresses: list[str]) -> tuple[socke
             except OSError:
                 raw.close()
                 raise
-        except (ValueError, OSError) as exc:
-            errors.append(str(exc))
-    detail = "; ".join(errors) if errors else "Нет корректных IPv6-адресов."
-    raise OSError(f"Не удалось подключиться по IPv6 к {hostname}:{port}: {detail}")
+        except ValueError:
+            continue
+        except OSError as exc:
+            errors.append(exc)
+    detail = "; ".join(str(error) for error in errors) if errors else "Нет корректных IPv6-адресов."
+    wrapped = OSError(f"Не удалось подключиться по IPv6 к {hostname}:{port}: {detail}")
+    if errors:
+        # Keep the original Winsock error available to the status classifier.
+        raise wrapped from errors[-1]
+    raise wrapped
 
 
 def _ipv6_connection_failure(exc: OSError) -> dict[str, Any] | None:
-    """Distinguish a missing IPv6 network route from other connection failures."""
-    code = getattr(exc, "winerror", None) or getattr(exc, "errno", None)
-    if code == 10051:
-        return {
-            "status": "no_route",
-            "message": "Windows сообщает, что IPv6-сеть недоступна: нет применимого маршрута или интерфейса.",
-            "error": str(exc),
-        }
+    """Classify missing IPv6 routing even when a higher layer wraps the socket error."""
+    pending = [exc]
+    seen: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        code = getattr(current, "winerror", None) or getattr(current, "errno", None)
+        if code == 10051 or re.search(r"\\bWinError\\s+10051\\b|\\[Errno\\s+10051\\]", str(current), re.IGNORECASE):
+            return {
+                "status": "no_route",
+                "message": "Windows сообщает, что IPv6-сеть недоступна: нет применимого маршрута или интерфейса.",
+                "error": str(exc),
+            }
+        cause = getattr(current, "__cause__", None)
+        context = getattr(current, "__context__", None)
+        if isinstance(cause, OSError):
+            pending.append(cause)
+        if isinstance(context, OSError):
+            pending.append(context)
     return None
 
 
@@ -1931,12 +1950,22 @@ def run_diagnostics(target: str = DEFAULT_TARGET) -> dict[str, Any]:
     dns["comparison"] = compare_dns_results(dns, independent_dns)
     checks["dns"] = dns
 
-    https, elapsed = _timed_check(lambda: check_https(target))
+    if dns.get("addresses"):
+        https, elapsed = _timed_check(lambda: check_https(target))
+        http, http_elapsed = _timed_check(lambda: check_http(target))
+    else:
+        reason = dns.get("status", "unknown")
+        unavailable = {
+            "status": "not_available",
+            "reason": reason,
+            "message": "IPv4-проверка пропущена: Windows DNS Client не вернул IPv4 A-записей.",
+        }
+        https, elapsed = dict(unavailable), 0.0
+        http, http_elapsed = dict(unavailable), 0.0
     https["duration_ms"] = elapsed
     checks["https"] = https
 
-    http, elapsed = _timed_check(lambda: check_http(target))
-    http["duration_ms"] = elapsed
+    http["duration_ms"] = http_elapsed
     checks["http"] = http
 
     ipv6_addresses = dns.get("ipv6_addresses", [])
