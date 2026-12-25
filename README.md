@@ -131,9 +131,9 @@ python -m unittest discover -s tests -v
 
 Диагнозы включают ipv6_disabled, no_usable_address, no_default_route, gateway_no_reply, gateway_reply, route_present и unknown. Отсутствие ответа на ping имеет низкую уверенность и не доказывает неисправность шлюза. Если IPv6-снимок изменился или его согласованность не подтверждена, причина остаётся unknown.
 
-QUEST007 реализован в ветке разработки; Windows CI и проверка владельцем на Windows 10 ожидаются.
+QUEST007 реализован в ветке разработки. Windows CI run 51859249947 прошёл: компиляция, live smoke-test существующего Windows-сборщика интерфейсов и 92/92 unit-теста. Проверка новых IPv6-полей на Windows 10 владельца ещё требуется.
 
-## QUEST 006 — IPv6 (implementation and owner route verification completed; regression fix in CI)
+## QUEST 006 — IPv6 (implementation and owner route verification completed)
 
 - IPv6 HTTPS/TLS and HTTP checks use AAAA addresses returned by Windows DNS Client; TLS hostname verification and SNI remain bound to the original hostname.
 - IPv6 route analysis collects the IPv6 route table and interface metrics, applies longest-prefix match, checks default and split-tunnel routes, and compares the selected interface with Find-NetRoute for the first resolved AAAA address. This is route-selection evidence, not proof of VPN egress.
