@@ -2,7 +2,7 @@
 
 **Project:** Network Guardian  
 **Date:** 2026-12-26  
-**Current stage:** QUEST 005 — IPv4 route analysis implemented; Windows DNS Client A/AAAA resolution implemented and CI-verified; owner verification pending  
+**Current stage:** QUEST 006 — initial IPv6 transport, destination route lookup, and GUI integration committed; CI and owner verification pending  
 **Active development branch:** `dev/quest-001-diagnostic-core`  
 **Latest DNS resolver CI:** commit `b7b04174c539a1af124b8196ab64e55bb941d13b`, Windows CI run `51854952501`: compile, live collector smoke test, and unit-test step passed.
 
@@ -119,8 +119,9 @@ The owner supplied two complete «Сеть и VPN» reports from the same Window
 
 - Third-party VPN detection is heuristic; absence of a detected adapter is not proof that no VPN or proxy is active.
 - A Windows VPN profile without an adapter mapping cannot be correlated to route selection.
-- Only the first IPv4 A-record is currently analyzed. Multiple A-record fan-out and IPv6 route selection are deferred.
-- IPv6 route selection, local HTTP/SOCKS proxy detection, DNS/WebRTC leak checks, and external VPN egress verification are deferred.
+- Only the first IPv4 A-record and first IPv6 AAAA-record are used for destination route checks. Multiple-address fan-out is deferred.
+- IPv6 Find-NetRoute is a destination-specific Windows decision only; full IPv6 route-table longest-prefix/metric and split-tunnel analysis, VPN correlation, and snapshot consistency are not implemented.
+- Independent UDP DNS comparison still queries A records only. Local HTTP/SOCKS proxy detection, DNS/WebRTC leak checks, and external VPN egress verification are deferred.
 - Snapshot consistency is checked by comparing adapter and IPv4-route fingerprints at the start and end of collection. It is not atomic and can miss a transient change that reverts before the final read.
 
 ## Next action
@@ -143,3 +144,17 @@ GitHub CI validates code on a clean Windows runner. It cannot verify the owner's
 ### DNS family-isolation follow-up (2026-12-26)
 
 The owner confirmed that PowerShell resolves an AAAA record for `ipv6.google.com`, while Python 3.14.7 `socket.getaddrinfo` returns Winsock 11004 for IPv6 on both `google.com` and `ipv6.google.com`. `check_dns` now queries A and AAAA independently through Windows DNS Client (`Resolve-DnsName`). Regression tests cover IPv4-only, IPv6-only, dual-stack, NXDOMAIN, timeout, and malformed output. Windows CI run `51854952501` passed compilation, live collector smoke test, and unit tests. Owner-side Windows 10 verification remains pending.
+
+
+## QUEST 006 — initial IPv6 implementation (verification pending)
+
+Implemented on the development branch:
+- IPv6 TCP connect by validated numeric AAAA address, avoiding the observed Python/Winsock hostname-resolution failure.
+- IPv6 TLS with original hostname SNI and normal certificate verification.
+- IPv6 HTTPS page request.
+- Windows Find-NetRoute lookup for the first AAAA destination.
+- IPv6 tracert -6 for IPv6-only targets; IPv4 route tracing remains tracert -4.
+- GUI display for IPv6 HTTPS, HTTP, and route lookup.
+- Regression tests for transport, missing AAAA, route input/PowerShell output, traceroute family, and IPv6-only orchestration.
+
+**Not yet verified:** Windows CI for the new commit and owner-side Windows 10 tests. This is not yet a full IPv6 route-table implementation: route metrics, longest-prefix selection, split tunnel, VPN correlation, snapshot consistency, and multiple AAAA addresses remain pending.
