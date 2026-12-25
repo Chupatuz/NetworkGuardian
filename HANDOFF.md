@@ -21,6 +21,12 @@ This file is the continuity note for continuing work. The repository and committ
 
 **QUEST 007 — IPv6 configuration and cause-of-no-route diagnosis implemented; Windows CI passed (92/92), owner-side Windows 10 verification pending.** QUEST006 transport, DNS-family, and route-table behavior has been verified in the owner's Windows 10 reports, including the follow-up no-A and wrapped WinError 10051 fixes. The owner verified VPN-off and VPN-on route selection on Windows 10 (2026-12-26): table analysis and Find-NetRoute agreed in both reports and snapshots were stable. The owner confirmed that PowerShell resolves an AAAA record for `ipv6.google.com`, while Python 3.14.7 Winsock `getaddrinfo` fails to return IPv6 for both `google.com` and `ipv6.google.com`. The implementation queries A/AAAA through Windows DNS Client (`Resolve-DnsName`). The owner has now confirmed IPv6-only and dual-stack DNS, stable IPv6 route snapshots with no matching route, and successful IPv4 transport for the dual-stack target. A follow-up preserves wrapped WinError 10051 for `no_route` classification and skips IPv4 HTTP/HTTPS when there is no A-record.
 
+### Latest owner report review and follow-up
+
+The owner supplied two stable reports for `ipv6.google.com` and `google.com`. Both show valid DNS (IPv6-only and dual-stack respectively), working IPv4, WinError 10051 for IPv6 transport, no IPv6 route in the route table, and Windows Find-NetRoute reporting no route. QUEST007 diagnosis reports no Preferred non-link-local IPv6 unicast addresses. The separate adapter summary lists link-local addresses on Ethernet/Radmin/Teredo and an ULA on Radmin; this is not necessarily contradictory because the diagnosis previously counted only `AddressState=Preferred` while the adapter summary did not expose address states.
+
+Follow-up commit `42635638f05db5c79d0922776ebc8d9a1477ff0e` expands the diagnosis to return the complete IPv6 address inventory, address states, prefix metadata, active-interface membership, address-state counts, assigned-unicast vs Preferred counts, and active interfaces with unknown IPv6 binding evidence. GUI commit `f111ea80cf84b7c58ebe29108fa9b4dbd7265ad2` displays the summary. Windows CI run `51859777632` is pending; owner must pull and provide the expanded `ipv6_configuration_diagnosis` section before determining whether addresses are Deprecated/Tentative or the collector source differs.
+
 ## Current implementation
 
 ### Diagnostic core
