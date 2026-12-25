@@ -105,7 +105,7 @@ python -m unittest discover -s tests -v
 - Если DNS не вернул IPv4-адрес, анализ IPv4-маршрута к сайту пропускается; приложение не подменяет адрес назначения контрольным IP. В GUI явно указано, что `Find-NetRoute` не выполнялся из-за отсутствия IPv4-адреса.
 - Результат показывает выбор маршрута в Windows, но не подтверждает успешную передачу данных или внешний IP VPN.
 
-На текущем этапе анализируется первый IPv4-адрес из DNS-ответа. Для IPv6 добавлены отдельные TCP/TLS и HTTPS-проверки по AAAA-адресам, Windows Find-NetRoute для конкретного IPv6-адреса и IPv6-вариант tracert. IPv6-подключение выполняется к проверенному числовому адресу, при этом TLS SNI и проверка сертификата используют исходное имя узла.
+На текущем этапе анализируется первый IPv4-адрес из DNS-ответа. Для IPv6 добавлены отдельные TCP/TLS и HTTPS/HTTP-проверки по AAAA-адресам, полный сбор IPv6-таблицы маршрутов, Windows Find-NetRoute для того же адреса и IPv6-вариант tracert. IPv6-подключение выполняется к проверенному числовому адресу, при этом TLS SNI и проверка сертификата используют исходное имя узла.
 
 ## Ограничения
 
@@ -114,14 +114,16 @@ python -m unittest discover -s tests -v
 - Traceroute может не получить ответ от отдельных маршрутизаторов из-за фильтрации.
 - HTTP-коды 403/404 означают, что сервер ответил; сами по себе они не доказывают сетевую недоступность.
 - Сторонние VPN-клиенты и прокси-режимы могут не публиковать распознаваемые системные признаки.
-- IPv6-маршрут пока проверяется отдельным вызовом Windows Find-NetRoute; полного анализа таблицы IPv6-префиксов, метрик, split-tunnel и корреляции IPv6-интерфейса с VPN ещё нет.
+- IPv6-маршруты анализируются по longest-prefix match; метрики сравниваются только при наличии однозначных RouteMetric и InterfaceMetric. Пара ::/1 + 8000::/1 показывается отдельно, а выбранный интерфейс сверяется с Find-NetRoute и сопоставляется с обнаруженными VPN-интерфейсами. Это не доказывает внешний VPN egress.
 - Программа не делает выводов о блокировке ресурса по одному неудачному тесту.
 - Сетевые настройки не изменяются.
 
 
-## QUEST 006 — IPv6 (implementation in progress)
+## QUEST 006 — IPv6 (implementation committed; verification pending)
 
 - IPv6 HTTPS/TLS and HTTP checks use AAAA addresses returned by Windows DNS Client; TLS hostname verification and SNI remain bound to the original hostname.
 - IPv6 route lookup uses Windows Find-NetRoute for the first resolved AAAA address. This is a destination-specific Windows decision, not a full IPv6 route-table analysis and not proof of VPN egress.
 - Traceroute selects Windows tracert -6 for IPv6-only targets and -4 otherwise.
+- IPv6 snapshot consistency is checked independently by comparing initial/final adapter and IPv6-route fingerprints; unstable snapshots suppress route/VPN conclusions.
+- Windows error 10051 is classified as an unavailable IPv6 route rather than a generic connection error.
 - The IPv4 diagnostics remain separate and unchanged. CI and owner-side Windows 10 verification are pending.
