@@ -2,9 +2,13 @@
 
 **Project:** Network Guardian  
 **Date:** 2026-12-26  
-**Current stage:** QUEST 007 — IPv6 configuration and cause-of-no-route diagnosis implemented in the development branch; CI and owner verification pending  
+**Current stage:** QUEST007 address-state visibility follow-up implemented; CI and owner verification pending  
 **Active development branch:** `dev/quest-001-diagnostic-core`  
 **Latest QUEST007 Windows CI:** code commit `6d032f1721b37b737e9a27f2d93a6c6cb30f5e3b`, run `51859249947`: compilation passed, live Windows network collector smoke test passed, and 92/92 unit tests passed. The new IPv6 collector fields are covered by unit tests; owner-side live validation remains pending.
+
+## QUEST007 follow-up — IPv6 address-state visibility (CI pending)
+
+The owner's two reports show a stable absence of IPv6 routes and no Preferred IPv6 unicast addresses in the QUEST007 collector, while the general adapter summary lists link-local and ULA addresses. These views may differ because the diagnosis intentionally counted only Preferred addresses. The follow-up now exposes the complete `Get-NetIPAddress` inventory with `AddressState`, prefix metadata, active-interface membership, counts by state, assigned unicast versus Preferred counts, and active interfaces with unknown `ms_tcpip6` binding evidence. The GUI shows these diagnostics. Regression tests were added; Windows CI and owner-side verification of the new fields are pending.
 
 ## QUEST 007 — IPv6 configuration and cause-of-no-route diagnosis (implemented; verification pending)
 
