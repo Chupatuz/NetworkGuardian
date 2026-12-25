@@ -19,7 +19,7 @@ This file is the continuity note for continuing work. The repository and committ
 
 ## Current stage
 
-**QUEST 005 — destination-specific IPv4 route analysis and IPv6 DNS correction.** The owner verified VPN-off and VPN-on route selection on Windows 10 (2026-12-26): table analysis and Find-NetRoute agreed in both reports and snapshots were stable. The owner confirmed that PowerShell resolves an AAAA record for `ipv6.google.com`, while Python 3.14.7 Winsock `getaddrinfo` fails to return IPv6 for both `google.com` and `ipv6.google.com`. The implementation now queries A/AAAA through Windows DNS Client (`Resolve-DnsName`). Windows CI run `51854952501` passed; owner-side verification of this resolver remains pending.
+**QUEST 006 — initial IPv6 transport and destination-route diagnostics (verification pending).** The owner verified VPN-off and VPN-on route selection on Windows 10 (2026-12-26): table analysis and Find-NetRoute agreed in both reports and snapshots were stable. The owner confirmed that PowerShell resolves an AAAA record for `ipv6.google.com`, while Python 3.14.7 Winsock `getaddrinfo` fails to return IPv6 for both `google.com` and `ipv6.google.com`. The implementation now queries A/AAAA through Windows DNS Client (`Resolve-DnsName`). Windows CI run `51854952501` passed; owner-side verification of this resolver remains pending.
 
 ## Current implementation
 
@@ -27,7 +27,8 @@ This file is the continuity note for continuing work. The repository and committ
 
 - `main.py` remains the CLI entry point.
 - `src/network_guardian/diagnostic_core.py` contains the existing diagnostics and `run_diagnostics(target)`. It resolves the target domain first and passes the first resolved IPv4 address into the Windows route collector.
-- System DNS now resolves A and AAAA independently through Windows DNS Client (`Resolve-DnsName`), returning IPv4 in `addresses` and IPv6 in `ipv6_addresses`. IPv6-only targets use `no_ipv4_records` instead of `nxdomain`.
+- System DNS resolves A and AAAA independently through Windows DNS Client (`Resolve-DnsName`), returning IPv4 in `addresses` and IPv6 in `ipv6_addresses`. IPv6-only targets use `no_ipv4_records` instead of `nxdomain`.
+- QUEST006 adds separate IPv6 HTTPS/TLS and HTTP checks using numeric AAAA addresses, while preserving hostname SNI and certificate validation; IPv6 Find-NetRoute for the first AAAA; and `tracert -6` for IPv6-only targets. GUI exposes these results separately from IPv4.
 - Configured DNS servers, independent Cloudflare UDP/53 A query and answer comparison.
 - External TCP, repeated TCP setup-time sample, HTTPS/TLS, HTTP, gateway ping, and bounded Windows `tracert`.
 - Human-readable and JSON report modes.
@@ -85,7 +86,8 @@ The owner supplied two complete GUI reports from the same Windows 10 machine.
 
 1. Pull the latest branch, run compileall and the complete unit suite on the owner's Windows 10 installation, then test `ipv6.google.com` in the GUI. Expected DNS result: `no_ipv4_records`, empty `addresses`, populated `ipv6_addresses`.
 2. Confirm CI passes for the latest code.
-3. Close QUEST 005 and start QUEST 006 — IPv6 route selection. Multiple A-record fan-out and proxy/leak diagnostics remain later candidates.
+3. Run Windows CI and owner-side Windows 10 validation for QUEST006. Check `ipv6.google.com` and a dual-stack target with Happ enabled/disabled.
+4. Extend IPv6 route analysis to full prefix/metric selection, split-tunnel detection, VPN correlation, and snapshot consistency.
 
 ## Documentation
 
@@ -105,7 +107,7 @@ The owner ran `python -m compileall -q src tests` and `python -m unittest discov
 ## Known limitations and deferred work
 
 - Third-party VPN detection is heuristic. Absence of a detected adapter is not proof that no VPN or proxy is active.
-- QUEST 005 now selects the first IPv4 address resolved for the entered target and passes it to Find-NetRoute. The system DNS check also reports IPv6 answers separately and uses `no_ipv4_records` for IPv6-only names. Multiple A-record fan-out and IPv6 route selection remain deferred.
+- QUEST005 selects the first IPv4 A-record for its IPv4 route analysis. QUEST006 now performs IPv6 HTTPS/HTTP and destination-specific Find-NetRoute for the first AAAA, but does not yet analyze the full IPv6 route table or correlate IPv6 routes with VPN state.
 - Snapshot consistency is checked by comparing adapter and IPv4-route fingerprints at the start and end of collection. This is not atomic and can miss transient changes that revert before the final read.
 - Local HTTP/SOCKS proxy detection, DNS/WebRTC leak checks, IPv6 route selection, and external VPN egress verification are deferred.
 - Do not record local IP addresses, private interface names, or other private network identifiers in public repository files.
@@ -120,3 +122,12 @@ The owner ran `python -m compileall -q src tests` and `python -m unittest discov
 ## DNS family-isolation follow-up — 2026-12-26
 
 The owner confirmed that PowerShell resolves the AAAA record for `ipv6.google.com`, while Python 3.14.7 Winsock `getaddrinfo` returns 11004 for IPv6 even on `google.com`. `check_dns` now queries A and AAAA independently through Windows DNS Client (`Resolve-DnsName`). Regression tests cover IPv4-only, IPv6-only, dual-stack, NXDOMAIN, timeout, and malformed output. Windows CI run `51854952501` passed compilation, collector smoke test, and unit tests. Owner-side Windows 10 verification is pending. Expected result for `ipv6.google.com`: `status: no_ipv4_records`, empty IPv4 `addresses`, populated `ipv6_addresses`. IPv6 route selection remains out of scope.
+
+
+## QUEST006 implementation notes — 2026-12-26
+
+- New IPv6 transport deliberately connects to numeric AAAA addresses because the owner observed Winsock 11004 from Python 3.14.7 even while Windows DNS Client returned valid AAAA records.
+- TLS still uses the original hostname for SNI and certificate validation; the numeric IPv6 address is used only for the TCP socket destination.
+- IPv6 Find-NetRoute is a separate PowerShell query and is not included in the existing IPv4 snapshot fingerprint. Treat its result as a Windows destination-route selection only.
+- IPv6 traceroute uses `tracert -6`; IPv4 continues using `tracert -4`.
+- New code and tests have been committed, but CI and owner-side Windows 10 validation are still required. Do not claim these checks passed until verified.
