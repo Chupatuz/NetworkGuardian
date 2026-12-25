@@ -1308,54 +1308,79 @@ def compare_dns_results(system_result: dict[str, Any], independent_result: dict[
 
 
 def check_dns(hostname: str) -> dict[str, Any]:
-    """Resolve both address families and distinguish IPv6-only names from NXDOMAIN."""
-    try:
-        results = socket.getaddrinfo(hostname, None, family=socket.AF_UNSPEC)
-        ipv4_addresses: set[str] = set()
-        ipv6_addresses: set[str] = set()
-        for item in results:
-            try:
-                address = item[4][0].split("%", 1)[0]
-                parsed = ipaddress.ip_address(address)
-            except (IndexError, ValueError, TypeError):
-                continue
-            if parsed.version == 4:
-                ipv4_addresses.add(str(parsed))
+    """Resolve IPv4 and IPv6 independently so an empty family cannot hide the other."""
+    addresses_by_family: dict[int, set[str]] = {
+        socket.AF_INET: set(),
+        socket.AF_INET6: set(),
+    }
+    family_statuses: list[str] = []
+
+    for family in (socket.AF_INET, socket.AF_INET6):
+        try:
+            results = socket.getaddrinfo(hostname, None, family=family)
+            for item in results:
+                try:
+                    address = item[4][0].split("%", 1)[0]
+                    parsed = ipaddress.ip_address(address)
+                except (IndexError, ValueError, TypeError):
+                    continue
+                expected_version = 4 if family == socket.AF_INET else 6
+                if parsed.version == expected_version:
+                    addresses_by_family[family].add(str(parsed))
+            family_statuses.append("ok" if addresses_by_family[family] else "no_records")
+        except socket.gaierror as exc:
+            if exc.errno in {getattr(socket, "EAI_NONAME", None), 11001}:
+                family_statuses.append("not_found")
+            elif exc.errno in {getattr(socket, "EAI_NODATA", None), 11004}:
+                family_statuses.append("no_records")
+            elif exc.errno == getattr(socket, "EAI_AGAIN", object()):
+                family_statuses.append("timeout")
             else:
-                ipv6_addresses.add(str(parsed))
-        addresses = sorted(ipv4_addresses)
-        ipv6 = sorted(ipv6_addresses)
-    except socket.gaierror as exc:
-        if exc.errno in {getattr(socket, "EAI_NONAME", None), 11001}:
-            status = "nxdomain"
-            message = "Системный DNS не смог разрешить доменное имя ни в IPv4, ни в IPv6."
-        elif exc.errno == getattr(socket, "EAI_AGAIN", object()):
-            status = "timeout"
-            message = "Системный DNS временно не смог выполнить запрос."
-        else:
-            status = "error"
-            message = f"Ошибка системного DNS: {exc}"
-        return {"status": status, "addresses": [], "ipv6_addresses": [], "message": message}
-    except (socket.timeout, TimeoutError):
-        return {"status": "timeout", "addresses": [], "ipv6_addresses": [], "message": "Истекло время ожидания системного DNS-запроса."}
-    except OSError as exc:
-        return {"status": "connection_error", "addresses": [], "ipv6_addresses": [], "message": f"Ошибка системного сетевого запроса DNS: {exc}"}
-    if not addresses and ipv6:
+                return {
+                    "status": "error", "addresses": [], "ipv6_addresses": [],
+                    "message": f"Ошибка системного DNS ({'IPv4' if family == socket.AF_INET else 'IPv6'}): {exc}",
+                }
+        except (socket.timeout, TimeoutError):
+            family_statuses.append("timeout")
+        except OSError as exc:
+            return {
+                "status": "connection_error", "addresses": [], "ipv6_addresses": [],
+                "message": f"Ошибка системного DNS-запроса: {exc}",
+            }
+
+    addresses = sorted(addresses_by_family[socket.AF_INET])
+    ipv6 = sorted(addresses_by_family[socket.AF_INET6])
+    if addresses or ipv6:
+        if not addresses:
+            return {
+                "status": "no_ipv4_records",
+                "addresses": [],
+                "ipv6_addresses": ipv6,
+                "message": "IPv4-адресов нет, но системный DNS вернул IPv6-адреса.",
+            }
         return {
-            "status": "no_ipv4_records",
-            "addresses": [],
-            "ipv6_addresses": ipv6,
-            "message": "IPv4-адресов нет, но системный DNS вернул IPv6-адреса. Домен существует и доступен по IPv6.",
+            "status": "ok", "addresses": addresses, "ipv6_addresses": ipv6,
+            "message": "Системный DNS вернул IPv4-адреса."
+                + (" Также найдены IPv6-адреса." if ipv6 else ""),
         }
-    if not addresses:
+    if family_statuses and all(status == "not_found" for status in family_statuses):
+        return {
+            "status": "nxdomain", "addresses": [], "ipv6_addresses": [],
+            "message": "Системный DNS сообщил, что доменное имя не существует.",
+        }
+    if "timeout" in family_statuses:
+        return {
+            "status": "timeout", "addresses": [], "ipv6_addresses": [],
+            "message": "Системный DNS временно не смог выполнить запрос.",
+        }
+    if all(status in {"not_found", "no_records"} for status in family_statuses):
         return {
             "status": "no_records", "addresses": [], "ipv6_addresses": [],
             "message": "Системный DNS не вернул адресов IPv4 или IPv6.",
         }
     return {
-        "status": "ok", "addresses": addresses, "ipv6_addresses": ipv6,
-        "message": "Системный DNS вернул IPv4-адреса."
-            + (" Также найдены IPv6-адреса." if ipv6 else ""),
+        "status": "error", "addresses": [], "ipv6_addresses": [],
+        "message": "Не удалось получить адреса ни для IPv4, ни для IPv6.",
     }
 
 
