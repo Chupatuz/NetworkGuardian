@@ -140,7 +140,7 @@ class DiagnosticCoreTests(unittest.TestCase):
         response.read.return_value = b""
         with patch("src.network_guardian.diagnostic_core._connect_ipv6", return_value=(raw, "2001:db8::10")), \
              patch("src.network_guardian.diagnostic_core.ssl.create_default_context", return_value=context), \
-             patch("http.client.HTTPSConnection.request", side_effect=lambda connection, *args, **kwargs: connection.connect()), \
+             patch("http.client.HTTPSConnection.request", autospec=True, side_effect=lambda connection, *args, **kwargs: connection.connect()), \
              patch("http.client.HTTPSConnection.getresponse", return_value=response):
             result = check_http_ipv6("ipv6.example", ["2001:db8::10"])
         self.assertEqual(result["status"], "ok")
