@@ -1032,7 +1032,7 @@ class DiagnosticCoreTests(unittest.TestCase):
         with patch("src.network_guardian.diagnostic_core.get_default_gateway", return_value=None), \
              patch("src.network_guardian.diagnostic_core.get_local_ip", return_value=None), \
              patch("src.network_guardian.diagnostic_core.check_gateway", return_value={"status": "unknown"}), \
-             patch("src.network_guardian.diagnostic_core.check_dns", return_value={"status": "nxdomain", "addresses": []}), \
+             patch("src.network_guardian.diagnostic_core.check_dns", return_value={"status": "no_ipv4_records", "addresses": [], "ipv6_addresses": ["2001:db8::10"]}), \
              patch("src.network_guardian.diagnostic_core.get_network_interfaces", return_value={"status": "ok"}) as collect, \
              patch("src.network_guardian.diagnostic_core.check_external_connection", return_value={"status": "ok"}), \
              patch("src.network_guardian.diagnostic_core.check_connection_stability", return_value={"status": "ok"}), \
