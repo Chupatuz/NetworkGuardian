@@ -257,6 +257,8 @@ class MainWindow(QMainWindow):
         dns_detail = dns.get("message", "Системная DNS-проверка.")
         if dns.get("addresses"):
             dns_detail += "\nIP: " + ", ".join(dns["addresses"])
+        if dns.get("ipv6_addresses"):
+            dns_detail += "\nIPv6: " + ", ".join(dns["ipv6_addresses"])
         configured = dns.get("configured_servers", {}).get("servers", [])
         if configured:
             adapters = [
