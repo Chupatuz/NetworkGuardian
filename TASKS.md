@@ -133,7 +133,7 @@
 
 ## QUEST 005 — Destination-specific IPv4 route analysis
 
-**Status: IMPLEMENTED — IPv4-only DNS handling corrected, GUI output clarified; final CI and owner local verification pending.**
+**Status: IMPLEMENTED — Windows DNS Client now resolves A and AAAA independently; CI passed, owner-side verification pending.**
 
 - [x] Resolve the entered domain through the system DNS resolver before collecting route data.
 - [x] Pass the first resolved IPv4 address to the Windows route collector; do not silently substitute 1.1.1.1 when DNS has no IPv4 answer.
@@ -148,7 +148,7 @@
 - [x] Owner verified destination-specific routing in GUI with VPN off and on (2026-12-26): both snapshots `stable`; table analysis and Find-NetRoute agreed (`match`); Ethernet selected without VPN and Happ tunnel selected with VPN; VPN correlation `no` / `yes` respectively.
 - [x] Check the owner's available non-default routes: no meaningful more-specific public Internet prefix was present; local, loopback, multicast, and overlay routes are not valid substitutes for this test.
 - [x] Owner tested `ipv6.google.com`: system DNS and Cloudflare returned AAAA but no A record; destination-specific IPv4 routing was correctly skipped.
-- [x] Resolve both IPv4 and IPv6 through the system resolver so an IPv6-only domain is no longer mislabeled as NXDOMAIN.
+- [x] Resolve A and AAAA independently through Windows DNS Client (`Resolve-DnsName`); do not rely on Winsock `getaddrinfo` for IPv6 results on the owner's Windows environment.
 - [x] Display the IPv6-only DNS result and explain that Find-NetRoute was skipped because no IPv4 destination exists.
 - [x] Add regression tests for IPv6-only DNS, dual-stack DNS, and skipping destination routing without IPv4.
 - [ ] Run the updated compile check and full test suite on the owner's Windows 10 machine.
@@ -156,4 +156,5 @@
 Deferred: multiple A-record destination fan-out, IPv6 route selection, local HTTP/SOCKS proxy discovery, DNS/WebRTC leak checks, and external VPN egress verification.
 
 - [x] Follow-up fix: query Windows system DNS separately with AF_INET and AF_INET6. A no-data response for one family (notably Winsock 11004 for an IPv6-only name) no longer prevents collecting the other family.
-- [ ] Owner reruns the IPv6-only target test against this independent-family lookup and confirms the report contains the AAAA address with status `no_ipv4_records`.
+- [x] Windows CI: compile, live collector smoke test, and complete unit suite passed for the Windows DNS Client implementation (run `51854952501`).
+- [ ] Owner reruns the IPv6-only target test and confirms `ipv6.google.com` appears in `ipv6_addresses` with status `no_ipv4_records`.
