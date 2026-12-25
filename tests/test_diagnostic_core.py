@@ -10,6 +10,9 @@ from src.network_guardian.diagnostic_core import (
     compare_dns_results,
     get_configured_dns_servers,
     check_http,
+    check_https_ipv6,
+    check_http_ipv6,
+    check_ipv6_route,
     check_route,
     get_default_gateway,
     get_local_ip,
@@ -106,6 +109,68 @@ class DiagnosticCoreTests(unittest.TestCase):
             return_value=completed,
         ):
             self.assertEqual(check_dns("example.test")["status"], "error")
+
+    def test_ipv6_https_uses_explicit_ipv6_socket_and_hostname_sni(self):
+        raw = MagicMock()
+        secure = MagicMock()
+        secure.version.return_value = "TLSv1.3"
+        context = MagicMock()
+        context.wrap_socket.return_value = secure
+        with patch("src.network_guardian.diagnostic_core._connect_ipv6", return_value=(raw, "2001:db8::10")) as connect, \
+             patch("src.network_guardian.diagnostic_core.ssl.create_default_context", return_value=context):
+            result = check_https_ipv6("ipv6.example", ["2001:db8::10"])
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["address_family"], "IPv6")
+        self.assertEqual(result["remote_address"], "2001:db8::10")
+        context.wrap_socket.assert_called_once_with(raw, server_hostname="ipv6.example")
+        connect.assert_called_once_with("ipv6.example", 443, ["2001:db8::10"])
+
+    def test_ipv6_https_reports_missing_aaaa_without_connecting(self):
+        with patch("src.network_guardian.diagnostic_core._connect_ipv6") as connect:
+            result = check_https_ipv6("ipv6.example", [])
+        self.assertEqual(result["status"], "not_available")
+        connect.assert_not_called()
+
+    def test_ipv6_http_uses_explicit_address_and_preserves_tls_hostname(self):
+        raw = MagicMock()
+        secure = MagicMock()
+        context = MagicMock()
+        context.wrap_socket.return_value = secure
+        response = MagicMock(status=200, reason="OK")
+        response.read.return_value = b""
+        with patch("src.network_guardian.diagnostic_core._connect_ipv6", return_value=(raw, "2001:db8::10")), \
+             patch("src.network_guardian.diagnostic_core.ssl.create_default_context", return_value=context), \
+             patch("http.client.HTTPSConnection.request"), \
+             patch("http.client.HTTPSConnection.getresponse", return_value=response):
+            result = check_http_ipv6("ipv6.example", ["2001:db8::10"])
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["address_family"], "IPv6")
+        self.assertEqual(result["http_status"], 200)
+        context.wrap_socket.assert_called_once_with(raw, server_hostname="ipv6.example")
+
+    def test_ipv6_route_rejects_ipv4_destination(self):
+        with patch("src.network_guardian.diagnostic_core.subprocess.run") as run:
+            result = check_ipv6_route("192.0.2.1")
+        self.assertEqual(result["status"], "error")
+        run.assert_not_called()
+
+    def test_ipv6_route_calls_windows_find_net_route_with_validated_address(self):
+        completed = type("Completed", (), {
+            "stdout": '{"status":"selected","interface_index":12,"interface_alias":"Ethernet"}',
+            "stderr": "", "returncode": 0,
+        })()
+        with patch("src.network_guardian.diagnostic_core.subprocess.run", return_value=completed) as run:
+            result = check_ipv6_route("2001:db8::10")
+        self.assertEqual(result["status"], "selected")
+        self.assertEqual(result["interface_index"], 12)
+        self.assertIn("Find-NetRoute", run.call_args.args[0][-1])
+        self.assertIn("2001:db8::10", run.call_args.args[0][-1])
+
+    def test_ipv6_traceroute_uses_windows_ipv6_switch(self):
+        completed = type("Completed", (), {"stdout": "", "stderr": "", "returncode": 1})()
+        with patch("src.network_guardian.diagnostic_core.subprocess.run", return_value=completed) as run:
+            check_route("ipv6.example", address_family=6)
+        self.assertIn("-6", run.call_args.args[0])
 
     def test_configured_dns_servers_are_parsed(self):
         completed = type("Completed", (), {"stdout": '[{"InterfaceAlias":"Ethernet","ServerAddresses":["192.0.2.53","1.1.1.1"]}]', "stderr": "", "returncode": 0})()
