@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import http.client
 import ipaddress
 import json
@@ -1308,80 +1309,117 @@ def compare_dns_results(system_result: dict[str, Any], independent_result: dict[
 
 
 def check_dns(hostname: str) -> dict[str, Any]:
-    """Resolve IPv4 and IPv6 independently so an empty family cannot hide the other."""
-    addresses_by_family: dict[int, set[str]] = {
-        socket.AF_INET: set(),
-        socket.AF_INET6: set(),
+    """Resolve A/AAAA through Windows DNS Client, avoiding Winsock family limitations."""
+    encoded_name = base64.b64encode(hostname.encode("utf-8")).decode("ascii")
+    command = r"""
+$name = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__HOST__'))
+function Get-DnsAddressResult([string]$recordType) {
+    try {
+        $records = @(Resolve-DnsName -Name $name -Type $recordType -DnsOnly -ErrorAction Stop |
+            Where-Object { $_.Type -eq $recordType -and $_.IPAddress })
+        return [pscustomobject]@{
+            addresses = @($records | ForEach-Object { [string]$_.IPAddress })
+            errorCode = $null
+        }
+    } catch {
+        $code = [int]($_.Exception.HResult -band 65535)
+        return [pscustomobject]@{ addresses = @(); errorCode = $code }
     }
-    family_statuses: list[str] = []
+}
+$a = Get-DnsAddressResult 'A'
+$aaaa = Get-DnsAddressResult 'AAAA'
+[pscustomobject]@{ ipv4 = $a; ipv6 = $aaaa } | ConvertTo-Json -Compress -Depth 5
+""".replace("__HOST__", encoded_name)
 
-    for family in (socket.AF_INET, socket.AF_INET6):
-        try:
-            results = socket.getaddrinfo(hostname, None, family=family)
-            for item in results:
-                try:
-                    address = item[4][0].split("%", 1)[0]
-                    parsed = ipaddress.ip_address(address)
-                except (IndexError, ValueError, TypeError):
-                    continue
-                expected_version = 4 if family == socket.AF_INET else 6
-                if parsed.version == expected_version:
-                    addresses_by_family[family].add(str(parsed))
-            family_statuses.append("ok" if addresses_by_family[family] else "no_records")
-        except socket.gaierror as exc:
-            if exc.errno in {getattr(socket, "EAI_NONAME", None), 11001}:
-                family_statuses.append("not_found")
-            elif exc.errno in {getattr(socket, "EAI_NODATA", None), 11004}:
-                family_statuses.append("no_records")
-            elif exc.errno == getattr(socket, "EAI_AGAIN", object()):
-                family_statuses.append("timeout")
-            else:
-                return {
-                    "status": "error", "addresses": [], "ipv6_addresses": [],
-                    "message": f"Ошибка системного DNS ({'IPv4' if family == socket.AF_INET else 'IPv6'}): {exc}",
-                }
-        except (socket.timeout, TimeoutError):
-            family_statuses.append("timeout")
-        except OSError as exc:
-            return {
-                "status": "connection_error", "addresses": [], "ipv6_addresses": [],
-                "message": f"Ошибка системного DNS-запроса: {exc}",
-            }
-
-    addresses = sorted(addresses_by_family[socket.AF_INET])
-    ipv6 = sorted(addresses_by_family[socket.AF_INET6])
-    if addresses or ipv6:
-        if not addresses:
-            return {
-                "status": "no_ipv4_records",
-                "addresses": [],
-                "ipv6_addresses": ipv6,
-                "message": "IPv4-адресов нет, но системный DNS вернул IPv6-адреса.",
-            }
-        return {
-            "status": "ok", "addresses": addresses, "ipv6_addresses": ipv6,
-            "message": "Системный DNS вернул IPv4-адреса."
-                + (" Также найдены IPv6-адреса." if ipv6 else ""),
-        }
-    if family_statuses and all(status == "not_found" for status in family_statuses):
-        return {
-            "status": "nxdomain", "addresses": [], "ipv6_addresses": [],
-            "message": "Системный DNS сообщил, что доменное имя не существует.",
-        }
-    if "timeout" in family_statuses:
+    try:
+        completed = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=TIMEOUT_SECONDS * 2,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
         return {
             "status": "timeout", "addresses": [], "ipv6_addresses": [],
-            "message": "Системный DNS временно не смог выполнить запрос.",
+            "message": "Системный DNS Windows не ответил до истечения времени ожидания.",
         }
-    if all(status in {"not_found", "no_records"} for status in family_statuses):
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {
+            "status": "error", "addresses": [], "ipv6_addresses": [],
+            "message": f"Не удалось выполнить системный DNS-запрос Windows: {exc}",
+        }
+
+    if completed.returncode != 0:
+        return {
+            "status": "error", "addresses": [], "ipv6_addresses": [],
+            "message": completed.stderr.strip()
+                or "Windows DNS Client завершился с ошибкой.",
+        }
+
+    try:
+        payload = json.loads(completed.stdout or "{}")
+        ipv4_result = payload.get("ipv4", {})
+        ipv6_result = payload.get("ipv6", {})
+        if not isinstance(ipv4_result, dict) or not isinstance(ipv6_result, dict):
+            raise ValueError("Некорректная структура ответа Windows DNS Client.")
+
+        def clean_addresses(result: dict[str, Any], version: int) -> list[str]:
+            raw = result.get("addresses", [])
+            if isinstance(raw, str):
+                raw = [raw]
+            addresses = set()
+            for value in raw if isinstance(raw, list) else []:
+                try:
+                    parsed = ipaddress.ip_address(str(value).split("%", 1)[0])
+                except ValueError:
+                    continue
+                if parsed.version == version:
+                    addresses.add(str(parsed))
+            return sorted(addresses)
+
+        addresses = clean_addresses(ipv4_result, 4)
+        ipv6 = clean_addresses(ipv6_result, 6)
+        error_codes = {
+            _optional_int(ipv4_result.get("errorCode")),
+            _optional_int(ipv6_result.get("errorCode")),
+        }
+        if addresses or ipv6:
+            if not addresses:
+                return {
+                    "status": "no_ipv4_records",
+                    "addresses": [],
+                    "ipv6_addresses": ipv6,
+                    "message": "IPv4-адресов нет, но Windows DNS Client вернул IPv6-адреса.",
+                }
+            return {
+                "status": "ok",
+                "addresses": addresses,
+                "ipv6_addresses": ipv6,
+                "message": "Windows DNS Client вернул IPv4-адреса."
+                    + (" Также найдены IPv6-адреса." if ipv6 else ""),
+            }
+        if 9003 in error_codes:
+            return {
+                "status": "nxdomain", "addresses": [], "ipv6_addresses": [],
+                "message": "Windows DNS Client сообщил, что доменное имя не существует (NXDOMAIN).",
+            }
+        if error_codes.intersection({1460, 1461}):
+            return {
+                "status": "timeout", "addresses": [], "ipv6_addresses": [],
+                "message": "Системный DNS Windows временно не ответил.",
+            }
         return {
             "status": "no_records", "addresses": [], "ipv6_addresses": [],
-            "message": "Системный DNS не вернул адресов IPv4 или IPv6.",
+            "message": "Windows DNS Client не вернул адресов IPv4 или IPv6.",
         }
-    return {
-        "status": "error", "addresses": [], "ipv6_addresses": [],
-        "message": "Не удалось получить адреса ни для IPv4, ни для IPv6.",
-    }
+    except (json.JSONDecodeError, TypeError, ValueError) as exc:
+        return {
+            "status": "error", "addresses": [], "ipv6_addresses": [],
+            "message": f"Не удалось разобрать ответ Windows DNS Client: {exc}",
+        }
 
 
 def check_https(hostname: str) -> dict[str, Any]:
