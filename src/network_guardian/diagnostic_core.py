@@ -1601,6 +1601,279 @@ try {
         return {"status": "error", "destination": str(parsed), "message": f"Некорректный ответ Find-NetRoute IPv6: {exc}"}
 
 
+
+def _analyze_ipv6_route_table(
+    destination: str, payload: dict[str, Any], vpn_indexes: set[int] | None = None
+) -> dict[str, Any]:
+    """Analyze IPv6 routes using longest-prefix match and Windows metric rules."""
+    vpn_indexes = vpn_indexes or set()
+    try:
+        target = ipaddress.IPv6Address(destination)
+    except ipaddress.AddressValueError:
+        return {"status": "error", "message": "Некорректный IPv6-адрес назначения."}
+
+    if payload.get("snapshot_consistent") is False:
+        consistency = {
+            "status": "unstable",
+            "message": "Таблица IPv6-маршрутов или адаптеры изменились во время сбора; выводы подавлены.",
+        }
+        return {
+            "status": "unstable_snapshot", "destination": str(target),
+            "interface_index": None, "interface_alias": None,
+            "destination_route_analysis": {"status": "unstable_snapshot", "selected_interface_index": None},
+            "default_route_analysis": {"status": "unstable_snapshot", "selected_interface_index": None},
+            "split_tunnel_analysis": {"status": "unstable_snapshot"},
+            "find_net_route": {"status": "unstable_snapshot", "interface_index": None},
+            "snapshot_consistency": consistency,
+            "traffic_through_detected_vpn": "unknown",
+            "message": consistency["message"],
+        }
+    if payload.get("collection_error"):
+        return {
+            "status": "error", "destination": str(target),
+            "interface_index": None, "interface_alias": None,
+            "message": str(payload["collection_error"]),
+            "snapshot_consistency": {"status": "unverified", "message": "IPv6-снимок не удалось проверить."},
+        }
+
+    metrics_by_index: dict[int, set[int]] = {}
+    for item in _items(payload.get("interface_metrics")):
+        if not isinstance(item, dict):
+            continue
+        idx = _optional_int(item.get("InterfaceIndex"))
+        metric = _optional_int(item.get("InterfaceMetric"))
+        if idx is not None and metric is not None:
+            metrics_by_index.setdefault(idx, set()).add(metric)
+    netsh_metrics = _parse_netsh_ipv4_interface_metrics(payload.get("netsh_interfaces"))
+    routes = []
+    for raw in _items(payload.get("routes")):
+        if not isinstance(raw, dict):
+            continue
+        try:
+            network = ipaddress.IPv6Network(str(raw.get("DestinationPrefix") or ""), strict=False)
+        except (ValueError, TypeError):
+            continue
+        idx = _optional_int(raw.get("InterfaceIndex"))
+        route_metric = _optional_int(raw.get("RouteMetric"))
+        route_interface_metric = _optional_int(raw.get("InterfaceMetric"))
+        observed = metrics_by_index.get(idx, set()) if idx is not None else set()
+        if len(observed) > 1 or (route_interface_metric is not None and observed and route_interface_metric not in observed):
+            interface_metric = None
+            metric_source = "conflicting_observations"
+        elif route_interface_metric is not None:
+            interface_metric = route_interface_metric
+            metric_source = "Get-NetRoute"
+        elif len(observed) == 1:
+            interface_metric = next(iter(observed))
+            metric_source = "Get-NetIPInterface"
+        elif idx is not None and idx in netsh_metrics:
+            interface_metric = netsh_metrics[idx]
+            metric_source = "netsh interface ipv6"
+        else:
+            interface_metric = None
+            metric_source = None
+        effective = (
+            route_metric + interface_metric
+            if route_metric is not None and interface_metric is not None else None
+        )
+        routes.append({
+            "network": network, "interface_index": idx,
+            "destination_prefix": str(network),
+            "route_metric": route_metric,
+            "interface_metric": interface_metric,
+            "interface_metric_source": metric_source,
+            "effective_metric": effective,
+            "next_hop": str(raw.get("NextHop") or ""),
+        })
+
+    def select(candidates: list[dict[str, Any]], destination_value: ipaddress.IPv6Address | None):
+        matching = [
+            item for item in candidates
+            if destination_value is None or destination_value in item["network"]
+        ]
+        if not matching:
+            return {
+                "status": "not_found", "selected_interface_index": None,
+                "candidates": [], "message": "В таблице IPv6 нет подходящего маршрута.",
+            }
+        prefix = max(item["network"].prefixlen for item in matching)
+        best = [item for item in matching if item["network"].prefixlen == prefix]
+        indexes = {item["interface_index"] for item in best}
+        selected = None
+        method = "longest_prefix_match"
+        if len(indexes) == 1 and None not in indexes:
+            selected = next(iter(indexes))
+        elif all(item["effective_metric"] is not None and item["interface_index"] is not None for item in best):
+            minimum = min(item["effective_metric"] for item in best)
+            winners = [item for item in best if item["effective_metric"] == minimum]
+            winner_indexes = {item["interface_index"] for item in winners}
+            if len(winner_indexes) == 1 and None not in winner_indexes:
+                selected = next(iter(winner_indexes))
+                method = "longest_prefix_then_metric"
+        output = [
+            {key: value for key, value in item.items() if key != "network"}
+            for item in best
+        ]
+        return {
+            "status": "selected" if selected is not None else "unknown",
+            "selected_interface_index": selected,
+            "prefix_length": prefix, "method": method,
+            "candidates": output,
+            "message": (
+                f"Для {target} выбран наиболее специфичный IPv6-маршрут /{prefix}."
+                if selected is not None else
+                f"Для {target} найден маршрут /{prefix}, но интерфейс нельзя выбрать однозначно: метрики неполные или равны."
+            ),
+        }
+
+    destination_analysis = select(routes, target)
+    default_analysis = select(
+        [item for item in routes if item["network"].prefixlen == 0],
+        None,
+    )
+    split_v6 = [
+        item for item in routes
+        if item["destination_prefix"] in {"::/1", "8000::/1"}
+    ]
+    split_prefixes = {item["destination_prefix"] for item in split_v6}
+    split_indexes = {item["interface_index"] for item in split_v6}
+    split_complete = {"::/1", "8000::/1"}.issubset(split_prefixes)
+    split_index = next(iter(split_indexes)) if split_complete and len(split_indexes) == 1 else None
+    split_analysis = {
+        "status": "selected" if split_index is not None else ("ambiguous" if split_complete else "not_detected"),
+        "detected": split_complete,
+        "interface_index": split_index,
+        "routes": [
+            {key: value for key, value in item.items() if key != "network"}
+            for item in split_v6
+        ],
+        "message": (
+            "Обнаружена пара IPv6 split-tunnel маршрутов /1."
+            if split_index is not None else
+            "Пара IPv6 маршрутов /1 найдена, но интерфейс нельзя определить однозначно."
+            if split_complete else
+            "Полная пара IPv6 split-tunnel маршрутов /1 не обнаружена."
+        ),
+    }
+    raw_find = payload.get("find_route")
+    find = dict(raw_find) if isinstance(raw_find, dict) else {"status": "unknown", "interface_index": None}
+    find_index = _optional_int(find.get("interface_index", find.get("InterfaceIndex")))
+    find["interface_index"] = find_index
+    if destination_analysis["status"] == "selected" and find_index is not None:
+        agreement = "match" if destination_analysis["selected_interface_index"] == find_index else "mismatch"
+    else:
+        agreement = "unverified"
+    selected_index = destination_analysis.get("selected_interface_index")
+    traffic = (
+        "yes" if selected_index in vpn_indexes else
+        "no" if selected_index is not None and vpn_indexes else
+        "unknown"
+    )
+    consistency = {
+        "status": "stable" if payload.get("snapshot_consistent") is True else "unverified",
+        "message": (
+            "IPv6-маршруты и список адаптеров совпали при контрольном чтении."
+            if payload.get("snapshot_consistent") is True else
+            "Согласованность IPv6-снимка не подтверждена."
+        ),
+    }
+    alias = find.get("interface_alias")
+    return {
+        "status": destination_analysis["status"],
+        "destination": str(target),
+        "interface_index": selected_index if selected_index is not None else find_index,
+        "interface_alias": alias,
+        "destination_route_analysis": {
+            **destination_analysis,
+            "agreement": agreement,
+            "windows_find_net_route_interface_index": find_index,
+            "traffic_through_detected_vpn": traffic,
+        },
+        "default_route_analysis": default_analysis,
+        "split_tunnel_analysis": split_analysis,
+        "find_net_route": find,
+        "snapshot_consistency": consistency,
+        "traffic_through_detected_vpn": traffic,
+        "message": (
+            destination_analysis["message"]
+            + (" Сверка с Find-NetRoute: совпадение." if agreement == "match" else
+               " Внимание: таблица и Find-NetRoute расходятся." if agreement == "mismatch" else
+               " Сверка с Find-NetRoute не выполнена.")
+        ),
+    }
+
+
+def check_ipv6_route_table(
+    destination: str, vpn_indexes: set[int] | None = None
+) -> dict[str, Any]:
+    """Collect and analyze IPv6 routes and compare the result with Windows Find-NetRoute."""
+    try:
+        parsed = ipaddress.IPv6Address(destination)
+    except (ipaddress.AddressValueError, TypeError):
+        return {"status": "error", "message": "Некорректный IPv6-адрес назначения."}
+    encoded = base64.b64encode(str(parsed).encode("ascii")).decode("ascii")
+    command = r"""
+$destination = [Text.Encoding]::ASCII.GetString([Convert]::FromBase64String('__DEST__'))
+$errors = @()
+$routes = @(); $metrics = @(); $netsh = ''; $find = $null
+$adapters = @(); $finalAdapters = @(); $finalRoutes = @()
+try { $adapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,Status) } catch { $errors += $_.Exception.Message }
+try { $routes = @(Get-NetRoute -AddressFamily IPv6 -ErrorAction Stop | Select-Object InterfaceIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric) } catch { $errors += $_.Exception.Message }
+try { $metrics = @(Get-NetIPInterface -AddressFamily IPv6 -ErrorAction Stop | Select-Object InterfaceIndex,InterfaceMetric) } catch {}
+try { $netsh = (& netsh.exe interface ipv6 show interfaces 2>$null | Out-String) } catch {}
+try {
+    $found = @(Find-NetRoute -RemoteIPAddress $destination -ErrorAction Stop)
+    $route = $found | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_NetRoute' } | Select-Object -First 1
+    if ($route) {
+        $adapter = Get-NetAdapter -InterfaceIndex $route.InterfaceIndex -ErrorAction SilentlyContinue | Select-Object -First 1
+        $find = @{
+            status = 'selected'; destination = $destination
+            interface_index = [int]$route.InterfaceIndex
+            interface_alias = if ($adapter) { [string]$adapter.Name } else { $null }
+            destination_prefix = [string]$route.DestinationPrefix
+            next_hop = [string]$route.NextHop
+            route_metric = $route.RouteMetric
+        }
+    } else { $find = @{ status = 'not_found'; interface_index = $null; message = 'Find-NetRoute не вернул маршрут IPv6.' } }
+} catch {
+    $find = @{ status = 'not_found'; interface_index = $null; message = $_.Exception.Message }
+}
+try {
+    $finalAdapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,Status)
+    $finalRoutes = @(Get-NetRoute -AddressFamily IPv6 -ErrorAction Stop | Select-Object InterfaceIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric)
+    $a = ConvertTo-Json -InputObject @($adapters | Sort-Object ifIndex) -Compress -Depth 4
+    $b = ConvertTo-Json -InputObject @($finalAdapters | Sort-Object ifIndex) -Compress -Depth 4
+    $r1 = ConvertTo-Json -InputObject @($routes | Sort-Object InterfaceIndex,DestinationPrefix,NextHop) -Compress -Depth 4
+    $r2 = ConvertTo-Json -InputObject @($finalRoutes | Sort-Object InterfaceIndex,DestinationPrefix,NextHop) -Compress -Depth 4
+    $stable = ($a -ceq $b -and $r1 -ceq $r2)
+} catch { $stable = $null; $errors += $_.Exception.Message }
+[PSCustomObject]@{
+    routes=$routes; interface_metrics=$metrics; netsh_interfaces=$netsh
+    find_route=$find; snapshot_consistent=$stable
+    collection_error=if ($errors.Count -gt 0 -and $routes.Count -eq 0) { $errors -join '; ' } else { $null }
+} | ConvertTo-Json -Depth 7 -Compress
+""".replace("__DEST__", encoded)
+    try:
+        completed = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+             "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); " + command],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=NETWORK_SNAPSHOT_TIMEOUT_SECONDS, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {"status": "timeout", "destination": str(parsed), "message": "Сбор IPv6-маршрутов превысил время ожидания."}
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"status": "error", "destination": str(parsed), "message": f"Не удалось собрать IPv6-маршруты: {exc}"}
+    if completed.returncode != 0:
+        return {"status": "error", "destination": str(parsed), "message": completed.stderr.strip() or "PowerShell не смог собрать IPv6-маршруты."}
+    try:
+        payload = json.loads(completed.stdout or "{}")
+        if not isinstance(payload, dict):
+            raise ValueError("Ожидался JSON-объект.")
+        return _analyze_ipv6_route_table(str(parsed), payload, vpn_indexes or set())
+    except (json.JSONDecodeError, TypeError, ValueError) as exc:
+        return {"status": "error", "destination": str(parsed), "message": f"Некорректный ответ IPv6-сборщика: {exc}"}
+
 def run_diagnostics(target: str = DEFAULT_TARGET) -> dict[str, Any]:
     gateway = get_default_gateway()
     local_ip = get_local_ip(gateway or EXTERNAL_TEST_IP)
@@ -1649,8 +1922,11 @@ def run_diagnostics(target: str = DEFAULT_TARGET) -> dict[str, Any]:
     http_ipv6["duration_ms"] = elapsed
     checks["http_ipv6"] = http_ipv6
 
+    vpn_indexes = set(
+        interfaces.get("vpn", {}).get("tunnel_interface_indexes", [])
+    )
     ipv6_route, elapsed = _timed_check(
-        lambda: check_ipv6_route(ipv6_addresses[0]) if ipv6_addresses else {
+        lambda: check_ipv6_route_table(ipv6_addresses[0], vpn_indexes) if ipv6_addresses else {
             "status": "not_available",
             "message": "IPv6-маршрут не проверялся: AAAA-записи отсутствуют.",
         }
