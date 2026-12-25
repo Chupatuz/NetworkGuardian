@@ -865,6 +865,50 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             "destination": str(payload.get("find_net_route_destination") or "1.1.1.1"),
             "interface_index": None, "message": "Результат Find-NetRoute недоступен.",
         }
+    snapshot_consistent = payload.get("snapshot_consistent")
+    snapshot_consistency = {
+        "status": "stable" if snapshot_consistent is True else (
+            "unstable" if snapshot_consistent is False else "unverified"
+        ),
+        "message": (
+            "Состояние адаптеров и IPv4-маршрутов совпало при контрольном чтении в конце сбора."
+            if snapshot_consistent is True else
+            "Сеть изменилась во время сбора; результаты выбора VPN и маршрутов не считаются достоверными."
+            if snapshot_consistent is False else
+            "Согласованность снимка не проверена."
+        ),
+        "error": payload.get("snapshot_consistency_error"),
+    }
+    if snapshot_consistent is False:
+        vpn_status, source, confidence = "unknown", "unstable_snapshot", "none"
+        vpn_message = snapshot_consistency["message"]
+        default_analysis = dict(default_analysis)
+        default_analysis.update({
+            "status": "unstable_snapshot",
+            "selected_interface_index": None,
+            "message": snapshot_consistency["message"],
+        })
+        split_analysis = dict(split_analysis)
+        split_analysis.update({
+            "status": "unstable_snapshot",
+            "detected": None,
+            "interface_index": None,
+            "message": snapshot_consistency["message"],
+        })
+        ipv4_selection = {
+            "status": "unstable_snapshot",
+            "selected_interface_index": None,
+            "method": "snapshot_consistency",
+            "message": snapshot_consistency["message"],
+        }
+        find_route = dict(find_route)
+        find_route.update({
+            "status": "unstable_snapshot",
+            "interface_index": None,
+            "traffic_through_detected_vpn": "unknown",
+            "message": snapshot_consistency["message"],
+        })
+
     def classify_route_vpn_use(interface_index: int | None) -> str:
         if interface_index is None:
             return "unknown"
@@ -936,6 +980,15 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
         "ipv4_route_selection": ipv4_selection,
         "find_net_route": find_route,
     }
+    result["snapshot_consistency"] = snapshot_consistency
+    if snapshot_consistent is False:
+        result["status"] = "partial"
+        warning = snapshot_consistency["message"]
+        if snapshot_consistency.get("error"):
+            warning += " " + str(snapshot_consistency["error"])
+        result["collection_warning"] = " ".join(
+            part for part in (result.get("collection_warning"), warning) if part
+        )
     return result
 
 
@@ -945,6 +998,7 @@ def get_network_interfaces() -> dict[str, Any]:
 $ErrorActionPreference = 'Stop'
 $adapters = @(); $configurations = @(); $routes = @(); $ipv4Routes = @(); $findNetRoute = $null; $interfaceMetrics = @(); $netshIPv4Interfaces = ''; $vpnConnections = @(); $ipAddresses = @(); $dnsServers = @()
 $userVpnQuerySucceeded = $false; $allUserVpnQuerySucceeded = $false; $vpnCollectionSucceeded = $false
+$snapshotConsistent = $null; $snapshotConsistencyError = $null
 $errors = @()
 try { $adapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,Status,MacAddress,LinkSpeed,MediaType,PhysicalMediaType,Virtual,HardwareInterface) } catch { $errors += $_.Exception.Message }
 try { $configurations = @(Get-NetIPConfiguration -All | Select-Object InterfaceIndex,InterfaceAlias,IPv4Address,IPv6Address,IPv4DefaultGateway,IPv6DefaultGateway,DNSServer) } catch { $errors += $_.Exception.Message }
@@ -959,7 +1013,19 @@ $collectionError = ($errors -join '; ')
 try { $vpnConnections = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType,InterfaceIndex); $userVpnQuerySucceeded = $true } catch {}
 try { $vpnConnections += @(Get-VpnConnection -AllUserConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType,InterfaceIndex); $allUserVpnQuerySucceeded = $true } catch {}
 $vpnCollectionSucceeded = $userVpnQuerySucceeded -and $allUserVpnQuerySucceeded
-[PSCustomObject]@{ adapters=$adapters; configurations=$configurations; ip_addresses=$ipAddresses; dns_servers=$dnsServers; default_routes=$routes; ipv4_routes=$ipv4Routes; find_net_route=$findNetRoute; find_net_route_destination='1.1.1.1'; interface_metrics=$interfaceMetrics; netsh_ipv4_interfaces=$netshIPv4Interfaces; vpn_connections=$vpnConnections; vpn_collection_succeeded=$vpnCollectionSucceeded; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
+try {
+    $finalAdapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,Status)
+    $finalIPv4Routes = @(Get-NetRoute -AddressFamily IPv4 | Select-Object InterfaceIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric)
+    $initialAdapterState = ConvertTo-Json -InputObject @($adapters | Select-Object Name,InterfaceDescription,ifIndex,Status | Sort-Object ifIndex) -Compress
+    $finalAdapterState = ConvertTo-Json -InputObject @($finalAdapters | Sort-Object ifIndex) -Compress
+    $initialRouteState = ConvertTo-Json -InputObject @($ipv4Routes | Sort-Object InterfaceIndex,DestinationPrefix,NextHop) -Compress
+    $finalRouteState = ConvertTo-Json -InputObject @($finalIPv4Routes | Sort-Object InterfaceIndex,DestinationPrefix,NextHop) -Compress
+    $snapshotConsistent = ($initialAdapterState -ceq $finalAdapterState -and $initialRouteState -ceq $finalRouteState)
+} catch {
+    $snapshotConsistencyError = $_.Exception.Message
+    $snapshotConsistent = $null
+}
+[PSCustomObject]@{ adapters=$adapters; configurations=$configurations; ip_addresses=$ipAddresses; dns_servers=$dnsServers; default_routes=$routes; ipv4_routes=$ipv4Routes; find_net_route=$findNetRoute; find_net_route_destination='1.1.1.1'; interface_metrics=$interfaceMetrics; netsh_ipv4_interfaces=$netshIPv4Interfaces; vpn_connections=$vpnConnections; vpn_collection_succeeded=$vpnCollectionSucceeded; snapshot_consistent=$snapshotConsistent; snapshot_consistency_error=$snapshotConsistencyError; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
 """
     try:
         utf8_command = "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); " + command
