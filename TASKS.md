@@ -162,19 +162,22 @@ Deferred: multiple A-record destination fan-out, IPv6 route selection, local HTT
 
 ## QUEST 006 — IPv6 diagnostics
 
-**Status: implementation committed; CI and owner verification pending.**
+**Status: full IPv6 route-table implementation committed; Windows CI and owner verification pending.**
 
 - [x] Keep Windows DNS Client A/AAAA answers separate.
-- [x] Add IPv6 TCP socket connection using validated numeric AAAA addresses (bypasses the observed Winsock hostname-resolution failure).
-- [x] Add IPv6 TLS handshake with original-hostname SNI and certificate validation.
-- [x] Add HTTPS page request over IPv6 while retaining hostname-based TLS verification.
-- [x] Add destination-specific Windows IPv6 Find-NetRoute lookup.
-- [x] Select tracert -6 for IPv6-only targets and preserve IPv4 tracert -4 behavior.
-- [x] Display IPv6 HTTPS, HTTP, and route results in the GUI.
-- [x] Add unit coverage for IPv6 transport, missing AAAA, route validation, Find-NetRoute parsing, IPv6 traceroute, and IPv6-only orchestration.
-- [ ] Pass Windows CI compilation, collector smoke test, and complete unit suite.
+- [x] Add IPv6 TCP/TLS and HTTPS checks using validated numeric AAAA addresses, preserving hostname SNI and certificate validation.
+- [x] Add IPv6 HTTP page request and IPv6 traceroute.
+- [x] Collect the IPv6 route table, per-interface IPv6 metrics, and destination-specific Windows Find-NetRoute result.
+- [x] Apply IPv6 longest-prefix match and compare RouteMetric + InterfaceMetric only when both are available and unambiguous.
+- [x] Analyze IPv6 default route and the ::/1 + 8000::/1 split-tunnel pair.
+- [x] Compare table-derived destination interface with Windows Find-NetRoute.
+- [x] Correlate selected IPv6 interface with already detected VPN tunnel interfaces without claiming external VPN egress.
+- [x] Compare initial/final IPv6 route and adapter snapshots; suppress route/VPN conclusions if the snapshot changed.
+- [x] Classify Windows error 10051 as unavailable IPv6 route rather than a generic connection failure.
+- [x] Display IPv6 destination route, default route, split tunnel, Find-NetRoute agreement, VPN correlation, and snapshot consistency in the GUI.
+- [x] Add regression tests for longest-prefix selection, metric selection/ties, split tunnel, VPN correlation, missing route, unstable snapshot, and network-unreachable classification.
+- [ ] Pass Windows CI compilation, live collector smoke test, and complete unit suite for the latest implementation.
 - [ ] Owner runs compileall and the complete unit suite on Windows 10.
-- [ ] Owner tests ipv6.google.com with Happ enabled and disabled; report IPv6 HTTPS/HTTP and selected interface.
-- [ ] Test a dual-stack hostname to ensure IPv4 and IPv6 results remain independently visible.
+- [ ] Owner tests ipv6.google.com and a dual-stack hostname with Happ enabled and disabled; report route selection and IPv6 HTTPS/HTTP results.
 
-**Remaining scope:** full IPv6 route-table longest-prefix/metric analysis, split-tunnel analysis, route/VPN correlation, IPv6 DNS querying by the independent UDP resolver, multiple-AAAA fan-out, and IPv6 snapshot consistency.
+**Remaining scope:** independent UDP AAAA resolver comparison, multiple-AAAA fan-out, full IPv6 metric fallback validation on the owner's machine, and external VPN egress verification.
