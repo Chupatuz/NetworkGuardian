@@ -2,9 +2,24 @@
 
 **Project:** Network Guardian  
 **Date:** 2026-12-26  
-**Current stage:** QUEST 006 — initial IPv6 transport, destination route lookup, and GUI integration committed; CI and owner verification pending  
+**Current stage:** QUEST 006 — IPv6 transport, full destination route-table analysis, VPN correlation, and GUI integration committed; Windows CI and owner verification pending  
 **Active development branch:** `dev/quest-001-diagnostic-core`  
-**Latest DNS resolver CI:** commit `b7b04174c539a1af124b8196ab64e55bb941d13b`, Windows CI run `51854952501`: compile, live collector smoke test, and unit-test step passed.
+**Latest confirmed DNS resolver CI:** commit `b7b04174c539a1af124b8196ab64e55bb941d13b`, Windows CI run `51854952501`: compile, live collector smoke test, and unit-test step passed. The owner has since confirmed populated AAAA results for IPv6-only and dual-stack targets.
+
+## QUEST 006 — IPv6 diagnostics (implementation committed; verification pending)
+
+- Windows DNS Client independently resolves A and AAAA. The owner supplied reports confirming an AAAA answer for ipv6.google.com with no A answer, and both A/AAAA answers for google.com.
+- IPv6 TCP/TLS and HTTPS/HTTP use validated numeric AAAA addresses, while TLS SNI and certificate validation retain the original hostname.
+- IPv6 route collection now reads the active IPv6 route table, per-interface metrics, IPv6 default routes, and the destination-specific Windows Find-NetRoute result.
+- Destination routing uses IPv6 longest-prefix match. RouteMetric + InterfaceMetric are compared only when complete and unambiguous; cross-interface ties and incomplete metrics remain unknown.
+- The IPv6 split-tunnel pair ::/1 and 8000::/1 is reported separately.
+- The table-derived route is compared with Find-NetRoute and correlated with already detected VPN tunnel interfaces. This is route selection evidence, not proof of external VPN egress.
+- Initial/final adapter and IPv6-route fingerprints are compared. An unstable snapshot suppresses route and VPN conclusions; an unavailable comparison is marked unverified.
+- Windows error 10051 is reported as no applicable IPv6 route/network rather than as a generic DNS or HTTP failure.
+- GUI shows IPv6 destination route, default route, split tunnel, Find-NetRoute agreement, VPN correlation, and snapshot consistency.
+- Regression tests cover longest-prefix, metric choice and ties, split tunnel, missing route, unstable snapshots, and Windows network-unreachable classification.
+- The owner's supplied reports show IPv6 AAAA resolution succeeds, but IPv6 connection attempts and Find-NetRoute fail with Windows network-unreachable errors. This indicates no usable IPv6 route was available in those snapshots; it does not mean DNS failed or that IPv4 connectivity is broken.
+- Latest QUEST006 commits: implementation and tests are committed; Windows CI and owner-side Windows 10 verification are pending.
 
 ## QUEST 005 — Destination-specific IPv4 route analysis
 
