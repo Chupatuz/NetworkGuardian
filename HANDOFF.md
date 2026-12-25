@@ -116,3 +116,7 @@ The owner ran `python -m compileall -q src tests` and `python -m unittest discov
 - Prefer small, testable changes and preserve existing files.
 - Do not claim tests or GUI verification that have not actually run.
 - Update PROJECT_STATUS.md, TASKS.md, and HANDOFF.md after significant milestones.
+
+## DNS family-isolation follow-up — 2026-12-26
+
+The owner confirmed that PowerShell resolves the AAAA record for `ipv6.google.com` through both the system resolver and Cloudflare, while the app still reported Winsock 11004 and no IPv6 addresses. The previous AF_UNSPEC call could allow the no-data result for one address family to hide the other. `check_dns` now performs independent AF_INET and AF_INET6 lookups and combines their results; regression tests cover IPv6-only and dual-stack answers. Latest branch commit: `8511c4e`. CI and owner-side Windows 10 verification are still pending. Expected owner result for this target: `status: no_ipv4_records`, empty IPv4 `addresses`, and the AAAA value in `ipv6_addresses`. IPv6 route selection remains out of scope.
