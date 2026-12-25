@@ -131,6 +131,26 @@
 - [x] Owner ran the expanded Windows 10 unit suite: **59/59 passed** (2026-12-26).
 - [ ] Owner verifies GUI responsiveness during a full diagnostic run.
 
+## QUEST 007 — IPv6 configuration and cause-of-no-route diagnosis
+
+**Status: implemented in the development branch; Windows CI and owner-side verification pending.**
+
+- [x] Collect per-interface IPv6 binding state through Windows Get-NetAdapterBinding (ms_tcpip6).
+- [x] Collect IPv6 interface connection state and assigned addresses with address state.
+- [x] Distinguish preferred non-link-local IPv6 unicast addresses from link-local fe80:: addresses; keep ULA separate from global/other unicast.
+- [x] Diagnose IPv6 disabled on all observed active adapters only when every active adapter has an explicit disabled binding result.
+- [x] Diagnose missing usable IPv6 unicast address and missing IPv6 default route separately.
+- [x] Probe each IPv6 default-route next hop with one scoped ICMPv6 ping when a gateway exists.
+- [x] Treat a gateway ping timeout as low-confidence gateway_no_reply, never as proof that the gateway is unreachable.
+- [x] Include IPv6 addresses, bindings, interfaces, and route table in the start/end snapshot consistency check.
+- [x] Preserve unknown when the snapshot is unstable/unverified or evidence is incomplete.
+- [x] Show the cause and confidence in the «Сеть и VPN» GUI section.
+- [x] Add regression tests for disabled binding, link-local-only, missing default route, destination-specific route, gateway reply/no-reply, and unstable snapshots.
+- [ ] Verify Windows CI compilation, live collector smoke test, and complete unit suite.
+- [ ] Pull the branch and validate the new live IPv6 configuration fields on owner Windows 10 with IPv6 enabled and disabled.
+
+**Interpretation boundary:** gateway_no_reply means only that one ICMPv6 echo request received no response. Firewalls and router policy can suppress ICMPv6; the app must not call the gateway unreachable based on this alone. The code does not change Windows network settings.
+
 ## QUEST 005 — Destination-specific IPv4 route analysis
 
 **Status: IMPLEMENTED — Windows DNS Client now resolves A and AAAA independently; CI passed, owner-side verification pending.**
@@ -162,7 +182,7 @@ Deferred: multiple A-record destination fan-out, IPv6 route selection, local HTT
 
 ## QUEST 006 — IPv6 diagnostics
 
-**Status: full IPv6 route-table implementation verified by owner on Windows 10; follow-up classification/skip fix committed, CI pending.**
+**Status: IPv6 transport, routing, and the wrapped-error/no-A regression fixes verified by owner on Windows 10. QUEST007 configuration diagnosis is implemented in the development branch; CI and owner verification are pending.**
 
 - [x] Keep Windows DNS Client A/AAAA answers separate.
 - [x] Add IPv6 TCP/TLS and HTTPS checks using validated numeric AAAA addresses, preserving hostname SNI and certificate validation.
@@ -181,7 +201,7 @@ Deferred: multiple A-record destination fan-out, IPv6 route selection, local HTT
 - [x] Windows CI commit 364cf1e (run 51857538951): compile passed, live Windows collector smoke test passed, and 82/82 unit tests passed.
 - [x] Owner tested `ipv6.google.com` and `google.com` with Happ enabled (2026-12-26): AAAA resolution succeeded for both, IPv6 route-table snapshots were stable with no matching route, and IPv6 `Find-NetRoute` reported network unreachable.
 - [x] Owner confirmed dual-stack IPv4 HTTP/HTTPS works while IPv6 transport fails independently; IPv6-only target has no A-record and no IPv4 route analysis.
-- [ ] Verify the latest wrapped-error and no-A IPv4-skip fixes on owner Windows 10 with compileall and the complete unit suite.
+- [x] Owner verified wrapped WinError 10051 classification as no_route and no-A IPv4 HTTP/HTTPS as not_available in fresh Windows 10 GUI reports.
 - [ ] Re-run the GUI checks and confirm WinError 10051 is displayed as `no_route`, and IPv4 HTTP/HTTPS are `not_available` for IPv6-only names.
 
 **Remaining scope:** independent UDP AAAA resolver comparison, multiple-AAAA fan-out, full IPv6 metric fallback validation on the owner's machine, and external VPN egress verification.
