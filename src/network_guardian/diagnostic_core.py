@@ -444,14 +444,19 @@ def _parse_network_snapshot_legacy(payload: Any) -> dict[str, Any]:
                 continue
             metric = _optional_int(item.get("RouteMetric"))
 
-            raw_interface_metric = item.get("InterfaceMetric")
-            if raw_interface_metric is not None:
-                metric_source = "Get-NetRoute"
-            elif idx in conflicting_interface_metrics:
+            raw_interface_metric = _optional_int(item.get("InterfaceMetric"))
+            observed_interface_metric = interface_metrics.get(idx)
+            if idx in conflicting_interface_metrics or (
+                raw_interface_metric is not None
+                and observed_interface_metric is not None
+                and raw_interface_metric != observed_interface_metric
+            ):
                 raw_interface_metric = None
                 metric_source = "conflicting_observations"
+            elif raw_interface_metric is not None:
+                metric_source = "Get-NetRoute"
             else:
-                raw_interface_metric = interface_metrics.get(idx)
+                raw_interface_metric = observed_interface_metric
                 metric_source = interface_metric_sources.get(idx) if raw_interface_metric is not None else None
             interface_metric = _optional_int(raw_interface_metric)
 
@@ -732,15 +737,19 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     for route in all_routes:
         route["DestinationPrefix"] = str(route.get("DestinationPrefix") or "0.0.0.0/0")
         index = _optional_int(route.get("InterfaceIndex"))
-        if _optional_int(route.get("InterfaceMetric")) is None:
-            if index in conflicting_metric_indexes:
-                route["InterfaceMetric"] = None
-                route["InterfaceMetricSource"] = "conflicting_observations"
-            elif index in interface_metric_map:
-                route["InterfaceMetric"] = interface_metric_map[index]
-                route["InterfaceMetricSource"] = interface_metric_sources.get(index)
-        elif _optional_int(route.get("InterfaceMetric")) is not None:
+        route_metric_observation = _optional_int(route.get("InterfaceMetric"))
+        if index in conflicting_metric_indexes or (
+            route_metric_observation is not None
+            and index in interface_metric_map
+            and route_metric_observation != interface_metric_map[index]
+        ):
+            route["InterfaceMetric"] = None
+            route["InterfaceMetricSource"] = "conflicting_observations"
+        elif route_metric_observation is not None:
             route["InterfaceMetricSource"] = "Get-NetRoute"
+        elif index in interface_metric_map:
+            route["InterfaceMetric"] = interface_metric_map[index]
+            route["InterfaceMetricSource"] = interface_metric_sources.get(index)
     default_routes = [r for r in all_routes if r["DestinationPrefix"] == "0.0.0.0/0"]
     split_routes = {
         prefix: [r for r in all_routes if r["DestinationPrefix"] == prefix]
