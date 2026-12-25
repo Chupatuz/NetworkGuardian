@@ -16,6 +16,7 @@ from src.network_guardian.diagnostic_core import (
     get_network_interfaces,
     parse_network_snapshot,
     _parse_netsh_ipv4_interface_metrics,
+    run_diagnostics,
 )
 
 
@@ -986,6 +987,42 @@ class DiagnosticCoreTests(unittest.TestCase):
             result = get_network_interfaces("example.com")
         self.assertEqual(result["status"], "error")
         run.assert_not_called()
+
+
+    def test_run_diagnostics_routes_to_first_resolved_target_ipv4(self):
+        with patch("src.network_guardian.diagnostic_core.get_default_gateway", return_value=None), \
+             patch("src.network_guardian.diagnostic_core.get_local_ip", return_value=None), \
+             patch("src.network_guardian.diagnostic_core.check_gateway", return_value={"status": "unknown"}), \
+             patch("src.network_guardian.diagnostic_core.check_dns", return_value={"status": "ok", "addresses": ["203.0.113.9", "203.0.113.10"]}), \
+             patch("src.network_guardian.diagnostic_core.get_network_interfaces", return_value={"status": "ok"}) as collect, \
+             patch("src.network_guardian.diagnostic_core.check_external_connection", return_value={"status": "ok"}), \
+             patch("src.network_guardian.diagnostic_core.check_connection_stability", return_value={"status": "ok"}), \
+             patch("src.network_guardian.diagnostic_core.get_configured_dns_servers", return_value={"status": "ok"}), \
+             patch("src.network_guardian.diagnostic_core.check_dns_over_udp", return_value={"status": "ok", "addresses": []}), \
+             patch("src.network_guardian.diagnostic_core.compare_dns_results", return_value={"status": "same"}), \
+             patch("src.network_guardian.diagnostic_core.check_https", return_value={"status": "ok"}), \
+             patch("src.network_guardian.diagnostic_core.check_http", return_value={"status": "ok"}), \
+             patch("src.network_guardian.diagnostic_core.check_route", return_value={"status": "ok"}):
+            report = run_diagnostics("example.test")
+        collect.assert_called_once_with(destination_ip="203.0.113.9")
+        self.assertEqual(report["checks"]["dns"]["addresses"], ["203.0.113.9", "203.0.113.10"])
+
+    def test_run_diagnostics_skips_destination_route_when_dns_has_no_ipv4(self):
+        with patch("src.network_guardian.diagnostic_core.get_default_gateway", return_value=None), \
+             patch("src.network_guardian.diagnostic_core.get_local_ip", return_value=None), \
+             patch("src.network_guardian.diagnostic_core.check_gateway", return_value={"status": "unknown"}), \
+             patch("src.network_guardian.diagnostic_core.check_dns", return_value={"status": "nxdomain", "addresses": []}), \
+             patch("src.network_guardian.diagnostic_core.get_network_interfaces", return_value={"status": "ok"}) as collect, \
+             patch("src.network_guardian.diagnostic_core.check_external_connection", return_value={"status": "ok"}), \
+             patch("src.network_guardian.diagnostic_core.check_connection_stability", return_value={"status": "ok"}), \
+             patch("src.network_guardian.diagnostic_core.get_configured_dns_servers", return_value={"status": "ok"}), \
+             patch("src.network_guardian.diagnostic_core.check_dns_over_udp", return_value={"status": "nxdomain", "addresses": []}), \
+             patch("src.network_guardian.diagnostic_core.compare_dns_results", return_value={"status": "same"}), \
+             patch("src.network_guardian.diagnostic_core.check_https", return_value={"status": "error"}), \
+             patch("src.network_guardian.diagnostic_core.check_http", return_value={"status": "error"}), \
+             patch("src.network_guardian.diagnostic_core.check_route", return_value={"status": "error"}):
+            run_diagnostics("missing.example")
+        collect.assert_called_once_with(destination_ip=None)
 
 
 if __name__ == "__main__":
