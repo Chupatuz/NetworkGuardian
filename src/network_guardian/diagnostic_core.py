@@ -1553,7 +1553,7 @@ def check_ipv6_route(destination: str) -> dict[str, Any]:
 $destination = [Text.Encoding]::ASCII.GetString([Convert]::FromBase64String('__DEST__'))
 try {
     $route = Find-NetRoute -RemoteIPAddress $destination -ErrorAction Stop |
-        Where-Object { $_.PSObject.Properties.Name -contains 'InterfaceIndex' } |
+        Where-Object { $_.PSObject.Properties.Name -contains 'InterfaceIndex' -and $_.PSObject.Properties.Name -contains 'DestinationPrefix' } |
         Select-Object -First 1
     if ($null -eq $route) {
         @{ status = 'unknown'; message = 'Find-NetRoute не вернул маршрут IPv6.' } |
@@ -1561,11 +1561,13 @@ try {
     } else {
         $adapter = Get-NetAdapter -InterfaceIndex $route.InterfaceIndex -ErrorAction SilentlyContinue |
             Select-Object -First 1
+        $alias = $null
+        if ($adapter) { $alias = [string]$adapter.Name }
         @{
             status = 'selected'
             destination = $destination
             interface_index = [int]$route.InterfaceIndex
-            interface_alias = if ($adapter) { [string]$adapter.Name } else { $null }
+            interface_alias = $alias
             destination_prefix = [string]$route.DestinationPrefix
             next_hop = [string]$route.NextHop
             route_metric = $route.RouteMetric
