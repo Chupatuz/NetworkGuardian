@@ -293,6 +293,8 @@ class MainWindow(QMainWindow):
             f"Статус: {STATUS_LABELS.get(vpn.get('status', 'unknown'), vpn.get('status', 'unknown'))}",
             f"Уверенность: {vpn.get('confidence', 'не определена')}",
             vpn.get("message", "Сведения о VPN отсутствуют."),
+            f"Согласованность снимка: {interfaces.get('snapshot_consistency', {}).get('status', 'unverified')}",
+            interfaces.get("snapshot_consistency", {}).get("message", "Согласованность снимка не проверена."),
             f"Маршрут по таблице через VPN: {vpn.get('traffic_through_vpn', 'unknown')}",
             f"Find-NetRoute: {interfaces.get('ipv4_routing', {}).get('find_net_route', {}).get('traffic_through_detected_vpn', 'unknown')}",
             vpn.get("traffic_message", ""),
