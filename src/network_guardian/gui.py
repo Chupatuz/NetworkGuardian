@@ -34,6 +34,7 @@ STATUS_LABELS = {
     "connection_error": "Ошибка соединения",
     "nxdomain": "Домен не найден",
     "no_records": "Нет записей",
+    "no_ipv4_records": "Есть IPv6, нет IPv4",
     "partial": "Частично",
     "same": "Совпадает",
     "different": "Различается",
@@ -303,7 +304,13 @@ class MainWindow(QMainWindow):
             f"Маршрут /0: {interfaces.get('ipv4_routing', {}).get('default_route_analysis', {}).get('status', 'unknown')} — {interfaces.get('ipv4_routing', {}).get('default_route_analysis', {}).get('message', '')}",
             f"Общий выбор IPv4: {interfaces.get('ipv4_routing', {}).get('ipv4_route_selection', {}).get('status', 'unknown')} — {interfaces.get('ipv4_routing', {}).get('ipv4_route_selection', {}).get('message', '')}",
             f"Split tunnel /1: {interfaces.get('ipv4_routing', {}).get('split_tunnel_analysis', {}).get('status', 'unknown')} — {interfaces.get('ipv4_routing', {}).get('split_tunnel_analysis', {}).get('message', '')}",
-            f"Find-NetRoute для {interfaces.get('ipv4_routing', {}).get('find_net_route', {}).get('destination', 'не задан')}: интерфейс №{interfaces.get('ipv4_routing', {}).get('find_net_route', {}).get('interface_index', 'не определён')}",
+            (
+                f"Find-NetRoute для {interfaces.get('ipv4_routing', {}).get('find_net_route', {}).get('destination')}: интерфейс №{interfaces.get('ipv4_routing', {}).get('find_net_route', {}).get('interface_index')}"
+                if interfaces.get("ipv4_routing", {}).get("find_net_route", {}).get("destination") and interfaces.get("ipv4_routing", {}).get("find_net_route", {}).get("interface_index") is not None
+                else "Find-NetRoute не выполнялся: DNS не вернул IPv4-адрес назначения."
+                if interfaces.get("ipv4_routing", {}).get("find_net_route", {}).get("destination") is None
+                else "Find-NetRoute не вернул выбранный интерфейс."
+            ),
             "",
             "МАРШРУТ К КОНКРЕТНОМУ НАЗНАЧЕНИЮ",
             f"IPv4 назначения: {interfaces.get('ipv4_routing', {}).get('destination_route_analysis', {}).get('destination_ip') or 'не определён (DNS не вернул IPv4)'}",
