@@ -792,9 +792,9 @@ class DiagnosticCoreTests(unittest.TestCase):
                 {"InterfaceIndex": 7, "InterfaceMetric": 30},
             ],
             "netsh_ipv4_interfaces": (
-                "Idx Met MTU State Name\\n"
-                " 42   5 1500 connected Tunnel\\n"
-                "  7  30 1500 connected Ethernet\\n"
+                "Idx Met MTU State Name\n"
+                " 42   5 1500 connected Tunnel\n"
+                "  7  30 1500 connected Ethernet\n"
             ),
             "vpn_connections": [],
         })
