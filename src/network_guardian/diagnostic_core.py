@@ -325,6 +325,39 @@ def _optional_int(value: Any) -> int | None:
         return None
 
 
+def _interface_metric_values(value: Any) -> tuple[dict[int, int], set[int]]:
+    """Return only unambiguous per-interface metrics and indexes with conflicts."""
+    observed: dict[int, set[int]] = {}
+    for item in _items(value):
+        if not isinstance(item, dict):
+            continue
+        index = _optional_int(item.get("InterfaceIndex"))
+        metric = _optional_int(item.get("InterfaceMetric"))
+        if index is None or metric is None:
+            continue
+        observed.setdefault(index, set()).add(metric)
+    conflicts = {index for index, values in observed.items() if len(values) > 1}
+    unique = {index: next(iter(values)) for index, values in observed.items() if len(values) == 1}
+    return unique, conflicts
+
+
+def _parse_netsh_ipv4_interface_metrics(output: Any) -> dict[int, int]:
+    """Parse numeric columns from 'netsh interface ipv4 show interfaces'."""
+    metrics: dict[int, int] = {}
+    if not isinstance(output, str):
+        return metrics
+    for line in output.splitlines():
+        match = re.match(r"^\\s*(\\d+)\\s+(\\d+)\\s+\\d+\\s+\\S+\\s+.+$", line)
+        if not match:
+            continue
+        index, metric = int(match.group(1)), int(match.group(2))
+        if index in metrics and metrics[index] != metric:
+            metrics.pop(index, None)
+            continue
+        metrics[index] = metric
+    return metrics
+
+
 def _valid_addresses(value: Any, family: int) -> list[str]:
     result = []
     af = socket.AF_INET if family == 4 else socket.AF_INET6
@@ -390,16 +423,9 @@ def _parse_network_snapshot_legacy(payload: Any) -> dict[str, Any]:
         family = 6 if str(item.get("AddressFamily", "")).lower() in {"ipv6", "23", "6"} else 4
         dns_by_interface.setdefault(idx, []).extend(_valid_addresses(item.get("ServerAddresses"), family))
 
-    interface_metrics = {}
-    for item in _items(payload.get("interface_metrics")):
-        if isinstance(item, dict):
-            try:
-                raw_metric = item.get("InterfaceMetric")
-                if raw_metric is None:
-                    continue
-                interface_metrics[int(item["InterfaceIndex"])] = int(raw_metric)
-            except (KeyError, TypeError, ValueError):
-                continue
+    interface_metrics, conflicting_interface_metrics = _interface_metric_values(
+        payload.get("interface_metrics")
+    )
     routes = {}
     for item in _items(payload.get("default_routes")):
         if isinstance(item, dict):
@@ -410,8 +436,14 @@ def _parse_network_snapshot_legacy(payload: Any) -> dict[str, Any]:
             metric = _optional_int(item.get("RouteMetric"))
 
             raw_interface_metric = item.get("InterfaceMetric")
-            if raw_interface_metric is None:
+            if raw_interface_metric is not None:
+                metric_source = "Get-NetRoute"
+            elif idx in conflicting_interface_metrics:
+                raw_interface_metric = None
+                metric_source = "conflicting_observations"
+            else:
                 raw_interface_metric = interface_metrics.get(idx)
+                metric_source = "Get-NetIPInterface" if raw_interface_metric is not None else None
             interface_metric = _optional_int(raw_interface_metric)
 
             effective_metric = (
@@ -425,6 +457,7 @@ def _parse_network_snapshot_legacy(payload: Any) -> dict[str, Any]:
                 "gateway": str(item.get("NextHop") or ""),
                 "metric": metric,
                 "interface_metric": interface_metric,
+                "interface_metric_source": metric_source,
                 "effective_metric": effective_metric,
             }
             previous = routes.get(idx)
@@ -588,6 +621,25 @@ def _route_metric(route: dict[str, Any]) -> int | None:
 
 def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     """Return independent VPN-state and Windows IPv4 route-selection results."""
+    if not isinstance(payload, dict):
+        raise ValueError("Ожидался JSON-объект со снимком сети Windows.")
+    payload = dict(payload)
+    powershell_metrics, conflicting_metric_indexes = _interface_metric_values(
+        payload.get("interface_metrics")
+    )
+    netsh_metrics = _parse_netsh_ipv4_interface_metrics(payload.get("netsh_ipv4_interfaces"))
+    normalized_metrics = [
+        {"InterfaceIndex": index, "InterfaceMetric": metric, "MetricSource": "Get-NetIPInterface"}
+        for index, metric in powershell_metrics.items()
+    ]
+    for index, metric in netsh_metrics.items():
+        if index not in powershell_metrics and index not in conflicting_metric_indexes:
+            normalized_metrics.append({
+                "InterfaceIndex": index,
+                "InterfaceMetric": metric,
+                "MetricSource": "netsh interface ipv4",
+            })
+    payload["interface_metrics"] = normalized_metrics
     result = _parse_network_snapshot_legacy(payload)
     adapters = result.get("adapters", [])
     adapter_by_index = {a["interface_index"]: a for a in adapters}
@@ -645,10 +697,15 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
         vpn_status, source, confidence = "not_detected", "system_signals", "limited"
         vpn_message = "Подходящие признаки активного VPN не обнаружены."
 
-    interface_metric_map = {
-        _optional_int(item.get("InterfaceIndex")): _optional_int(item.get("InterfaceMetric"))
+    interface_metric_map, conflicting_metric_indexes = _interface_metric_values(
+        payload.get("interface_metrics")
+    )
+    interface_metric_sources = {
+        _optional_int(item.get("InterfaceIndex")): str(item.get("MetricSource") or "Get-NetIPInterface")
         for item in _items(payload.get("interface_metrics"))
-        if isinstance(item, dict) and _optional_int(item.get("InterfaceIndex")) is not None
+        if isinstance(item, dict)
+        and _optional_int(item.get("InterfaceIndex")) is not None
+        and _optional_int(item.get("InterfaceMetric")) is not None
     }
     all_routes = [dict(r) for r in _items(payload.get("ipv4_routes")) if isinstance(r, dict)]
     if not all_routes:
@@ -656,8 +713,15 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     for route in all_routes:
         route["DestinationPrefix"] = str(route.get("DestinationPrefix") or "0.0.0.0/0")
         index = _optional_int(route.get("InterfaceIndex"))
-        if _optional_int(route.get("InterfaceMetric")) is None and index in interface_metric_map:
-            route["InterfaceMetric"] = interface_metric_map[index]
+        if _optional_int(route.get("InterfaceMetric")) is None:
+            if index in conflicting_metric_indexes:
+                route["InterfaceMetric"] = None
+                route["InterfaceMetricSource"] = "conflicting_observations"
+            elif index in interface_metric_map:
+                route["InterfaceMetric"] = interface_metric_map[index]
+                route["InterfaceMetricSource"] = interface_metric_sources.get(index)
+        elif _optional_int(route.get("InterfaceMetric")) is not None:
+            route["InterfaceMetricSource"] = "Get-NetRoute"
     default_routes = [r for r in all_routes if r["DestinationPrefix"] == "0.0.0.0/0"]
     split_routes = {
         prefix: [r for r in all_routes if r["DestinationPrefix"] == prefix]
@@ -703,12 +767,20 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             if index is None or metric is None:
                 comparable = False
             ranked.append((metric, index, route))
-        if len(ranked) == 1 and ranked[0][1] is not None:
-            selected = ranked[0]
+        candidate_indexes = {index for _, index, _ in ranked}
+        if len(candidate_indexes) == 1 and None not in candidate_indexes:
+            # Even with incomplete metrics, every candidate points to one
+            # interface, so interface selection is unambiguous.
+            if comparable:
+                minimum = min(item[0] for item in ranked)
+                selected = next(item for item in ranked if item[0] == minimum)
+            else:
+                selected = ranked[0]
         elif comparable:
             minimum = min(item[0] for item in ranked)
             winners = [item for item in ranked if item[0] == minimum]
-            selected = winners[0] if len(winners) == 1 else None
+            winner_indexes = {item[1] for item in winners}
+            selected = winners[0] if len(winner_indexes) == 1 and None not in winner_indexes else None
         else:
             selected = None
         default_analysis = {
@@ -717,13 +789,16 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             "method": "route_metric",
             "message": (
                 "Выбран единственный маршрут /0." if len(ranked) == 1 and selected else
+                "Все кандидаты /0 относятся к одному интерфейсу; выбор интерфейса однозначен."
+                if selected and len(candidate_indexes) == 1 else
                 "Маршрут /0 выбран по минимальной сумме RouteMetric и InterfaceMetric."
-                if selected else "Метрики отсутствуют или имеется ничья; маршрут /0 не выбран."
+                if selected else "Метрики отсутствуют или имеется ничья между интерфейсами; маршрут /0 не выбран."
             ),
             "candidates": [
                 {"interface_index": index,
                  "route_metric": _optional_int(route.get("RouteMetric")),
                  "interface_metric": _optional_int(route.get("InterfaceMetric")),
+                 "interface_metric_source": route.get("InterfaceMetricSource"),
                  "effective_metric": metric, "next_hop": route.get("NextHop")}
                 for metric, index, route in ranked
             ],
@@ -818,6 +893,7 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
          "gateway": str(r.get("NextHop") or ""),
          "metric": _optional_int(r.get("RouteMetric")),
          "interface_metric": _optional_int(r.get("InterfaceMetric")),
+         "interface_metric_source": r.get("InterfaceMetricSource"),
          "effective_metric": _route_metric(r)}
         for r in default_routes
     ]
@@ -839,7 +915,7 @@ def get_network_interfaces() -> dict[str, Any]:
     """Collect Windows adapter metadata, addresses, DNS, routes, and VPN sessions."""
     command = r"""
 $ErrorActionPreference = 'Stop'
-$adapters = @(); $configurations = @(); $routes = @(); $ipv4Routes = @(); $findNetRoute = $null; $interfaceMetrics = @(); $vpnConnections = @(); $ipAddresses = @(); $dnsServers = @()
+$adapters = @(); $configurations = @(); $routes = @(); $ipv4Routes = @(); $findNetRoute = $null; $interfaceMetrics = @(); $netshIPv4Interfaces = ''; $vpnConnections = @(); $ipAddresses = @(); $dnsServers = @()
 $userVpnQuerySucceeded = $false; $allUserVpnQuerySucceeded = $false; $vpnCollectionSucceeded = $false
 $errors = @()
 try { $adapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,Status,MacAddress,LinkSpeed,MediaType,PhysicalMediaType,Virtual,HardwareInterface) } catch { $errors += $_.Exception.Message }
@@ -848,13 +924,14 @@ try { $routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0
 try { $ipv4Routes = @(Get-NetRoute -AddressFamily IPv4 | Select-Object InterfaceIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric) } catch { $errors += $_.Exception.Message }
 try { $found = @(Find-NetRoute -RemoteIPAddress '1.1.1.1' -ErrorAction Stop); $findNetRoute = @($found | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_NetRoute' } | Select-Object -First 1 InterfaceIndex,ifIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric) | Select-Object -First 1 } catch { $findNetRoute = $null }
 try { $interfaceMetrics = @(Get-NetIPInterface -AddressFamily IPv4 | Select-Object InterfaceIndex,InterfaceMetric) } catch { $errors += $_.Exception.Message }
+try { $netshIPv4Interfaces = (& netsh.exe interface ipv4 show interfaces 2>$null | Out-String) } catch { $netshIPv4Interfaces = '' }
 try { $ipAddresses = @(Get-NetIPAddress -ErrorAction Stop | Where-Object { $_.AddressState -eq 'Preferred' -and $_.IPAddress -notlike '169.254*' } | Select-Object InterfaceIndex,IPAddress,AddressFamily) } catch { $errors += $_.Exception.Message }
 try { $dnsServers = @(Get-DnsClientServerAddress -ErrorAction Stop | Where-Object { $_.ServerAddresses.Count -gt 0 } | Select-Object InterfaceIndex,AddressFamily,ServerAddresses) } catch { $errors += $_.Exception.Message }
 $collectionError = ($errors -join '; ')
 try { $vpnConnections = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType,InterfaceIndex); $userVpnQuerySucceeded = $true } catch {}
 try { $vpnConnections += @(Get-VpnConnection -AllUserConnection -ErrorAction Stop | Select-Object Name,ServerAddress,ConnectionStatus,TunnelType,InterfaceIndex); $allUserVpnQuerySucceeded = $true } catch {}
 $vpnCollectionSucceeded = $userVpnQuerySucceeded -and $allUserVpnQuerySucceeded
-[PSCustomObject]@{ adapters=$adapters; configurations=$configurations; ip_addresses=$ipAddresses; dns_servers=$dnsServers; default_routes=$routes; ipv4_routes=$ipv4Routes; find_net_route=$findNetRoute; find_net_route_destination='1.1.1.1'; interface_metrics=$interfaceMetrics; vpn_connections=$vpnConnections; vpn_collection_succeeded=$vpnCollectionSucceeded; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
+[PSCustomObject]@{ adapters=$adapters; configurations=$configurations; ip_addresses=$ipAddresses; dns_servers=$dnsServers; default_routes=$routes; ipv4_routes=$ipv4Routes; find_net_route=$findNetRoute; find_net_route_destination='1.1.1.1'; interface_metrics=$interfaceMetrics; netsh_ipv4_interfaces=$netshIPv4Interfaces; vpn_connections=$vpnConnections; vpn_collection_succeeded=$vpnCollectionSucceeded; collection_error=$collectionError } | ConvertTo-Json -Depth 7 -Compress
 """
     try:
         utf8_command = "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); " + command
