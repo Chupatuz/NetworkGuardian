@@ -133,7 +133,7 @@
 
 ## QUEST 005 — Destination-specific IPv4 route analysis
 
-**Status: CORE PATH VERIFIED — implementation, Windows CI, and owner VPN-on/off live checks passed; edge-case checks remain.**
+**Status: IMPLEMENTED — IPv4-only DNS handling corrected, GUI output clarified; final CI and owner local verification pending.**
 
 - [x] Resolve the entered domain through the system DNS resolver before collecting route data.
 - [x] Pass the first resolved IPv4 address to the Windows route collector; do not silently substitute 1.1.1.1 when DNS has no IPv4 answer.
@@ -146,7 +146,11 @@
 - [x] Add unit tests for longest-prefix selection, metric ties, unstable snapshots, and invalid destination input.
 - [x] GitHub Actions for code/test commit `bc5fb1e` (run `51848912707`): compile, Windows collector smoke-test, and **65/65 unit tests passed**.
 - [x] Owner verified destination-specific routing in GUI with VPN off and on (2026-12-26): both snapshots `stable`; table analysis and Find-NetRoute agreed (`match`); Ethernet selected without VPN and Happ tunnel selected with VPN; VPN correlation `no` / `yes` respectively.
-- [ ] Test a destination with a more-specific route (if one exists).
-- [ ] Test a domain with no IPv4 A record and confirm destination route analysis is skipped cleanly.
+- [x] Check the owner's available non-default routes: no meaningful more-specific public Internet prefix was present; local, loopback, multicast, and overlay routes are not valid substitutes for this test.
+- [x] Owner tested `ipv6.google.com`: system DNS and Cloudflare returned AAAA but no A record; destination-specific IPv4 routing was correctly skipped.
+- [x] Resolve both IPv4 and IPv6 through the system resolver so an IPv6-only domain is no longer mislabeled as NXDOMAIN.
+- [x] Display the IPv6-only DNS result and explain that Find-NetRoute was skipped because no IPv4 destination exists.
+- [x] Add regression tests for IPv6-only DNS, dual-stack DNS, and skipping destination routing without IPv4.
+- [ ] Run the updated compile check and full test suite on the owner's Windows 10 machine.
 
 Deferred: multiple A-record destination fan-out, IPv6 route selection, local HTTP/SOCKS proxy discovery, DNS/WebRTC leak checks, and external VPN egress verification.
