@@ -1097,6 +1097,7 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     )
     result["ipv4_routing"] = {
         "default_route_analysis": default_analysis,
+        "ipv6_configuration_diagnosis": ipv6_configuration,
         "split_tunnel_analysis": split_analysis,
         "ipv4_route_selection": ipv4_selection,
         "find_net_route": find_route,
@@ -1645,6 +1646,63 @@ try {
 
 
 
+def _analyze_ipv6_configuration(payload: dict[str, Any], default_route_analysis: dict[str, Any]) -> dict[str, Any]:
+    """Explain likely IPv6 configuration blockers without treating ICMP silence as proof."""
+    if payload.get("snapshot_consistent") is not True:
+        return {"status": "unknown", "reason": "snapshot_unverified", "message": "Снимок IPv6-конфигурации нестабилен или не подтверждён; причина не определяется.", "confidence": "none"}
+    adapters = [x for x in _items(payload.get("adapters")) if isinstance(x, dict)]
+    up_indexes = {_optional_int(x.get("ifIndex", x.get("InterfaceIndex"))) for x in adapters if str(x.get("Status", "")).lower() == "up"}
+    up_indexes.discard(None)
+    bindings: dict[int, set[bool]] = {}
+    for item in _items(payload.get("ipv6_bindings")):
+        if isinstance(item, dict):
+            idx, enabled = _optional_int(item.get("InterfaceIndex")), item.get("Enabled")
+            if idx is not None and isinstance(enabled, bool): bindings.setdefault(idx, set()).add(enabled)
+    disabled = {i for i, values in bindings.items() if values == {False}}
+    enabled = {i for i, values in bindings.items() if values == {True}}
+    conflicts = {i for i, values in bindings.items() if len(values) > 1}
+    usable, link_local = [], []
+    for item in _items(payload.get("ip_addresses")):
+        if not isinstance(item, dict) or str(item.get("AddressState", "Preferred")).lower() != "preferred": continue
+        raw = str(item.get("IPAddress") or "").split("%", 1)[0]
+        try: address = ipaddress.IPv6Address(raw)
+        except ipaddress.AddressValueError: continue
+        if address.is_link_local: link_local.append(raw)
+        elif not (address.is_unspecified or address.is_loopback or address.is_multicast):
+            usable.append({"interface_index": _optional_int(item.get("InterfaceIndex")), "address_type": "unique_local" if address in ipaddress.IPv6Network("fc00::/7") else "global_or_other_unicast"})
+    connected = set()
+    for item in _items(payload.get("ip_interfaces")):
+        if isinstance(item, dict) and str(item.get("ConnectionState", "")).lower() == "connected":
+            idx = _optional_int(item.get("InterfaceIndex"))
+            if idx is not None: connected.add(idx)
+    if not connected: connected = set(up_indexes)
+    all_disabled = bool(up_indexes) and up_indexes.issubset(disabled) and not (up_indexes & enabled)
+    default_selected = default_route_analysis.get("status") == "selected"
+    probes = [x for x in _items(payload.get("gateway_probe")) if isinstance(x, dict)]
+    selected_idx = default_route_analysis.get("selected_interface_index")
+    probe = next((x for x in probes if _optional_int(x.get("InterfaceIndex")) == selected_idx), None)
+    if probe is None and len(probes) == 1: probe = probes[0]
+    if all_disabled:
+        reason, message, confidence = "ipv6_disabled", "Привязка IPv6 отключена на всех обнаруженных активных сетевых адаптерах.", "high"
+    elif usable and not default_selected:
+        reason, message, confidence = "no_default_route", "На интерфейсах есть IPv6 unicast-адреса, но маршрут IPv6 по умолчанию (::/0) не выбран. Проверьте таблицу маршрутов и настройки шлюза.", "high"
+    elif not usable and (connected or up_indexes) and (enabled or not bindings):
+        reason, message = "no_usable_address", "На активных интерфейсах нет предпочтительного IPv6 unicast-адреса; link-local fe80:: сам по себе не обеспечивает доступ в Интернет."
+        confidence = "medium" if bindings else "limited"
+    elif default_selected and probe and str(probe.get("Status", "")).lower() == "no_reply":
+        reason, message, confidence = "gateway_no_reply", "IPv6 default route существует, но шлюз не ответил на один ICMPv6 ping. Это не доказывает недоступность шлюза: ICMPv6 может фильтроваться.", "low"
+    elif default_selected and probe and str(probe.get("Status", "")).lower() == "reply":
+        reason, message, confidence = "gateway_reply", "IPv6 default route выбран, и шлюз ответил на ICMPv6 ping.", "medium"
+    elif default_selected:
+        reason, message, confidence = "route_present", "IPv6 default route выбран; доступность шлюза не удалось подтвердить отдельной проверкой.", "medium"
+    else:
+        reason, message, confidence = "unknown", "Недостаточно согласованных данных, чтобы установить причину отсутствия IPv6-маршрута.", "none"
+    return {"status": reason, "reason": reason, "message": message, "confidence": confidence,
+            "active_interface_indexes": sorted(connected), "ipv6_binding_disabled_indexes": sorted(disabled),
+            "ipv6_binding_enabled_indexes": sorted(enabled), "ipv6_binding_conflicts": sorted(conflicts),
+            "usable_unicast_address_count": len(usable), "link_local_address_count": len(link_local), "gateway_probe": probe}
+
+
 def _analyze_ipv6_route_table(
     destination: str, payload: dict[str, Any], vpn_indexes: set[int] | None = None
 ) -> dict[str, Any]:
@@ -1812,6 +1870,7 @@ def _analyze_ipv6_route_table(
         "no" if selected_index is not None and vpn_indexes else
         "unknown"
     )
+    ipv6_configuration = _analyze_ipv6_configuration(payload, default_analysis)
     consistency = {
         "status": "stable" if payload.get("snapshot_consistent") is True else "unverified",
         "message": (
@@ -1860,9 +1919,14 @@ $destination = [Text.Encoding]::ASCII.GetString([Convert]::FromBase64String('__D
 $errors = @()
 $routes = @(); $metrics = @(); $netsh = ''; $find = $null
 $adapters = @(); $finalAdapters = @(); $finalRoutes = @()
+$ipInterfaces = @(); $ipAddresses = @(); $bindings = @(); $gatewayProbe = @()
+$finalIpInterfaces = @(); $finalIpAddresses = @(); $finalBindings = @()
 try { $adapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,Status) } catch { $errors += $_.Exception.Message }
 try { $routes = @(Get-NetRoute -AddressFamily IPv6 -ErrorAction Stop | Select-Object InterfaceIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric) } catch { $errors += $_.Exception.Message }
 try { $metrics = @(Get-NetIPInterface -AddressFamily IPv6 -ErrorAction Stop | Select-Object InterfaceIndex,InterfaceMetric) } catch {}
+try { $ipInterfaces = @(Get-NetIPInterface -AddressFamily IPv6 -ErrorAction Stop | Select-Object InterfaceIndex,InterfaceAlias,ConnectionState,InterfaceMetric) } catch { $errors += $_.Exception.Message }
+try { $ipAddresses = @(Get-NetIPAddress -AddressFamily IPv6 -ErrorAction Stop | Select-Object InterfaceIndex,IPAddress,PrefixLength,AddressState,PrefixOrigin) } catch { $errors += $_.Exception.Message }
+foreach ($adapter in $adapters) { try { $binding = Get-NetAdapterBinding -Name $adapter.Name -ComponentID ms_tcpip6 -ErrorAction Stop | Select-Object -First 1; if ($null -ne $binding) { $bindings += [PSCustomObject]@{ InterfaceIndex=[int]$adapter.ifIndex; Enabled=[bool]$binding.Enabled } } } catch {} }
 try { $netsh = (& netsh.exe interface ipv6 show interfaces 2>$null | Out-String) } catch {}
 try {
     $found = @(Find-NetRoute -RemoteIPAddress $destination -ErrorAction Stop)
@@ -1883,17 +1947,33 @@ try {
 } catch {
     $find = @{ status = 'not_found'; interface_index = $null; message = $_.Exception.Message }
 }
+foreach ($route in @($routes | Where-Object { $_.DestinationPrefix -eq '::/0' -and $_.NextHop -and $_.NextHop -ne '::' })) {
+    $probeTarget = [string]$route.NextHop
+    if ($probeTarget -like 'fe80:*' -and $route.InterfaceIndex) { $probeTarget = $probeTarget + '%' + [string]$route.InterfaceIndex }
+    & ping.exe -6 -n 1 -w 1200 $probeTarget *> $null
+    $gatewayProbe += [PSCustomObject]@{ InterfaceIndex=[int]$route.InterfaceIndex; NextHop=[string]$route.NextHop; Status=$(if ($LASTEXITCODE -eq 0) { 'reply' } else { 'no_reply' }) }
+}
 try {
     $finalAdapters = @(Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,Status)
     $finalRoutes = @(Get-NetRoute -AddressFamily IPv6 -ErrorAction Stop | Select-Object InterfaceIndex,DestinationPrefix,NextHop,RouteMetric,InterfaceMetric)
+    $finalIpInterfaces = @(Get-NetIPInterface -AddressFamily IPv6 -ErrorAction Stop | Select-Object InterfaceIndex,InterfaceAlias,ConnectionState,InterfaceMetric)
+    $finalIpAddresses = @(Get-NetIPAddress -AddressFamily IPv6 -ErrorAction Stop | Select-Object InterfaceIndex,IPAddress,PrefixLength,AddressState,PrefixOrigin)
+    foreach ($adapter in $finalAdapters) { try { $binding = Get-NetAdapterBinding -Name $adapter.Name -ComponentID ms_tcpip6 -ErrorAction Stop | Select-Object -First 1; if ($null -ne $binding) { $finalBindings += [PSCustomObject]@{ InterfaceIndex=[int]$adapter.ifIndex; Enabled=[bool]$binding.Enabled } } } catch {} }
     $a = ConvertTo-Json -InputObject @($adapters | Sort-Object ifIndex) -Compress -Depth 4
     $b = ConvertTo-Json -InputObject @($finalAdapters | Sort-Object ifIndex) -Compress -Depth 4
     $r1 = ConvertTo-Json -InputObject @($routes | Sort-Object InterfaceIndex,DestinationPrefix,NextHop) -Compress -Depth 4
     $r2 = ConvertTo-Json -InputObject @($finalRoutes | Sort-Object InterfaceIndex,DestinationPrefix,NextHop) -Compress -Depth 4
-    $stable = ($a -ceq $b -and $r1 -ceq $r2)
+    $i1 = ConvertTo-Json -InputObject @($ipInterfaces | Sort-Object InterfaceIndex) -Compress -Depth 4
+    $i2 = ConvertTo-Json -InputObject @($finalIpInterfaces | Sort-Object InterfaceIndex) -Compress -Depth 4
+    $p1 = ConvertTo-Json -InputObject @($ipAddresses | Sort-Object InterfaceIndex,IPAddress) -Compress -Depth 4
+    $p2 = ConvertTo-Json -InputObject @($finalIpAddresses | Sort-Object InterfaceIndex,IPAddress) -Compress -Depth 4
+    $b1 = ConvertTo-Json -InputObject @($bindings | Sort-Object InterfaceIndex) -Compress -Depth 4
+    $b2 = ConvertTo-Json -InputObject @($finalBindings | Sort-Object InterfaceIndex) -Compress -Depth 4
+    $stable = ($a -ceq $b -and $r1 -ceq $r2 -and $i1 -ceq $i2 -and $p1 -ceq $p2 -and $b1 -ceq $b2)
 } catch { $stable = $null; $errors += $_.Exception.Message }
 [PSCustomObject]@{
-    routes=$routes; interface_metrics=$metrics; netsh_interfaces=$netsh
+    adapters=$adapters; routes=$routes; interface_metrics=$metrics; netsh_interfaces=$netsh
+    ip_interfaces=$ipInterfaces; ip_addresses=$ipAddresses; ipv6_bindings=$bindings; gateway_probe=$gatewayProbe
     find_route=$find; snapshot_consistent=$stable
     collection_error=if ($errors.Count -gt 0 -and $routes.Count -eq 0) { $errors -join '; ' } else { $null }
 } | ConvertTo-Json -Depth 7 -Compress
