@@ -32,9 +32,13 @@
 
 ## Route metric rules
 
-- Multiple /0 routes are compared only when both `RouteMetric` and `InterfaceMetric` are present for every candidate.
-- Effective metric is calculated as their sum; missing values are not replaced with zero or a sentinel.
-- A tie or incomplete metrics yields `unknown`.
+- Multiple /0 routes on different interfaces are compared only when both `RouteMetric` and `InterfaceMetric` are present for every candidate.
+- InterfaceMetric is collected through `Get-NetIPInterface`; if absent, the collector also parses the numeric `Met` column from `netsh interface ipv4 show interfaces`.
+- The selected metric source is exposed in adapter and route data and displayed in the GUI.
+- Conflicting observations for one interface are not resolved by choosing one value; the metric remains unknown.
+- If every /0 candidate belongs to the same known interface, the interface can be selected even when metrics are incomplete. This does not claim a unique next hop.
+- If candidates belong to different interfaces and metrics are missing or tied across interfaces, the result remains `unknown`.
+- Effective metric is calculated as RouteMetric + InterfaceMetric; missing values are never replaced with zero or a sentinel.
 - The implementation does not rely on the formatted `EffectiveMetric` display field as a guaranteed property of the underlying `MSFT_NetRoute` CIM object.
 - Find-NetRoute is a separate Windows decision for 1.1.1.1 and does not prove all destinations use the same interface or prove successful VPN egress.
 
@@ -69,7 +73,11 @@ The owner supplied two complete «Сеть и VPN» reports from the same Window
 - [ ] Run `python -m compileall -q src tests` on the owner's Windows 10 installation.
 - [ ] Run the complete expanded unit suite on the owner's Windows 10 installation.
 - [ ] Verify the GUI remains responsive during a complete diagnostic run.
-- [ ] Investigate why the Happ interface metric is missing and whether the collector can obtain a reliable metric without fabricating a value. Until then, `unknown` for the general /0 selection is the correct conservative result.
+- [x] Add an independent fallback parser for the numeric interface metric reported by `netsh interface ipv4 show interfaces`; it is used only when `Get-NetIPInterface` has no value.
+- [x] Preserve metric provenance in route/adapter results and show it in the GUI.
+- [x] Reject conflicting per-interface metric observations rather than selecting one arbitrarily.
+- [x] Allow a unique interface to be identified when every /0 candidate belongs to that same interface, even if route metrics are incomplete.
+- [ ] Verify on the owner's Windows 10 whether `netsh` supplies the missing Happ metric. If both Windows sources omit it, retain `unknown` for competing interfaces.
 
 ## CI verification boundary
 
