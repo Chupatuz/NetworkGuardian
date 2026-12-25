@@ -19,7 +19,7 @@ This file is the continuity note for continuing work. The repository and committ
 
 ## Current stage
 
-**QUEST 007 — IPv6 configuration and cause-of-no-route diagnosis implemented in the development branch; CI and owner verification pending.** QUEST006 transport, DNS-family, and route-table behavior has been verified in the owner's Windows 10 reports, including the follow-up no-A and wrapped WinError 10051 fixes. The owner verified VPN-off and VPN-on route selection on Windows 10 (2026-12-26): table analysis and Find-NetRoute agreed in both reports and snapshots were stable. The owner confirmed that PowerShell resolves an AAAA record for `ipv6.google.com`, while Python 3.14.7 Winsock `getaddrinfo` fails to return IPv6 for both `google.com` and `ipv6.google.com`. The implementation queries A/AAAA through Windows DNS Client (`Resolve-DnsName`). The owner has now confirmed IPv6-only and dual-stack DNS, stable IPv6 route snapshots with no matching route, and successful IPv4 transport for the dual-stack target. A follow-up preserves wrapped WinError 10051 for `no_route` classification and skips IPv4 HTTP/HTTPS when there is no A-record.
+**QUEST 007 — IPv6 configuration and cause-of-no-route diagnosis implemented; Windows CI passed (92/92), owner-side Windows 10 verification pending.** QUEST006 transport, DNS-family, and route-table behavior has been verified in the owner's Windows 10 reports, including the follow-up no-A and wrapped WinError 10051 fixes. The owner verified VPN-off and VPN-on route selection on Windows 10 (2026-12-26): table analysis and Find-NetRoute agreed in both reports and snapshots were stable. The owner confirmed that PowerShell resolves an AAAA record for `ipv6.google.com`, while Python 3.14.7 Winsock `getaddrinfo` fails to return IPv6 for both `google.com` and `ipv6.google.com`. The implementation queries A/AAAA through Windows DNS Client (`Resolve-DnsName`). The owner has now confirmed IPv6-only and dual-stack DNS, stable IPv6 route snapshots with no matching route, and successful IPv4 transport for the dual-stack target. A follow-up preserves wrapped WinError 10051 for `no_route` classification and skips IPv4 HTTP/HTTPS when there is no A-record.
 
 ## Current implementation
 
@@ -32,6 +32,7 @@ This file is the continuity note for continuing work. The repository and committ
 - If the system DNS response has no IPv4 A-records, IPv4 HTTP/HTTPS are skipped with `not_available`; IPv6 checks continue independently. Wrapped Winsock 10051 errors are classified as `no_route`.
 - QUEST007 collects IPv6 adapter-binding state (`ms_tcpip6`), IPv6 interface connection state, and assigned IPv6 addresses. It distinguishes disabled IPv6 binding, no usable non-link-local unicast address, missing route, gateway ICMPv6 no-reply (low confidence), gateway reply, and unknown. It never treats a single ICMPv6 timeout as proof that a gateway is unreachable.
 - IPv6 snapshot consistency now includes adapters, routes, interface state, addresses, and IPv6 binding state. GUI shows the diagnosis reason and confidence.
+- QUEST007 Windows CI run 51859249947 (code commit 6d032f1) passed compilation, the existing live Windows network collector smoke test, and 92/92 unit tests. The new IPv6 collector fields are covered by unit tests; owner-side live validation of the IPv6 binding/address/gateway data remains the next step.
 - Configured DNS servers, independent Cloudflare UDP/53 A query and answer comparison.
 - External TCP, repeated TCP setup-time sample, HTTPS/TLS, HTTP, gateway ping, and bounded Windows `tracert`.
 - Human-readable and JSON report modes.
@@ -87,10 +88,9 @@ The owner supplied two complete GUI reports from the same Windows 10 machine.
 
 ## Next actions
 
-1. Confirm Windows CI passes for QUEST007 compilation, live collector smoke test, and the complete unit suite.
-2. Pull the latest branch and run `python -m compileall -q src tests` plus `python -m unittest discover -s tests -v` on the owner's Windows 10 installation.
-3. Verify the GUI diagnosis with IPv6 enabled and disabled, including an interface with only a link-local address and a usable address without an IPv6 default route.
-4. Check gateway probe behavior on a route with a real IPv6 next hop; treat no ICMPv6 reply as inconclusive.
+1. Pull the latest branch and run `python -m compileall -q src tests` plus `python -m unittest discover -s tests -v` on the owner's Windows 10 installation.
+2. Verify the GUI diagnosis with IPv6 enabled and disabled, including an interface with only a link-local address and a usable address without an IPv6 default route.
+3. Check gateway probe behavior on a route with a real IPv6 next hop; treat no ICMPv6 reply as inconclusive.
 
 ## Documentation
 
