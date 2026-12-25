@@ -162,8 +162,10 @@ def check_connection_stability(samples: int = STABILITY_SAMPLES) -> dict[str, An
     return result
 
 
-def check_route(hostname: str, max_hops: int = 8) -> dict[str, Any]:
-    """Run a short Windows traceroute and preserve raw hop lines for inspection."""
+def check_route(hostname: str, max_hops: int = 8, address_family: int = 4) -> dict[str, Any]:
+    """Run a short Windows IPv4 or IPv6 traceroute."""
+    if address_family not in (4, 6):
+        return {"status": "error", "message": "Семейство адресов должно быть IPv4 или IPv6."}
     if not isinstance(max_hops, int) or isinstance(max_hops, bool) or not 1 <= max_hops <= 30:
         return {
             "status": "error",
@@ -172,7 +174,7 @@ def check_route(hostname: str, max_hops: int = 8) -> dict[str, Any]:
 
     try:
         completed = subprocess.run(
-            ["tracert", "-d", "-4", "-h", str(max_hops), "-w", "700", hostname],
+            ["tracert", "-d", f"-{address_family}", "-h", str(max_hops), "-w", "700", hostname],
             capture_output=True,
             text=True,
             encoding="cp866",
@@ -1422,8 +1424,88 @@ $aaaa = Get-DnsAddressResult 'AAAA'
         }
 
 
+def _connect_ipv6(hostname: str, port: int, addresses: list[str]) -> tuple[socket.socket, str]:
+    """Connect to a validated IPv6 literal, bypassing broken Winsock name resolution."""
+    errors = []
+    for value in addresses:
+        try:
+            address = ipaddress.ip_address(str(value).split("%", 1)[0])
+            if address.version != 6:
+                continue
+            raw = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+            raw.settimeout(TIMEOUT_SECONDS)
+            try:
+                raw.connect((str(address), port, 0, 0))
+                return raw, str(address)
+            except OSError:
+                raw.close()
+                raise
+        except (ValueError, OSError) as exc:
+            errors.append(str(exc))
+    detail = "; ".join(errors) if errors else "Нет корректных IPv6-адресов."
+    raise OSError(f"Не удалось подключиться по IPv6 к {hostname}:{port}: {detail}")
+
+
+def check_https_ipv6(hostname: str, addresses: list[str]) -> dict[str, Any]:
+    """Check TCP + certificate-validated TLS over an explicitly resolved IPv6 address."""
+    if not addresses:
+        return {"status": "not_available", "message": "Для узла не получено IPv6 AAAA-записей."}
+    raw, address = _connect_ipv6(hostname, 443, addresses)
+    context = ssl.create_default_context()
+    try:
+        with context.wrap_socket(raw, server_hostname=hostname) as secure:
+            return {
+                "status": "ok",
+                "address_family": "IPv6",
+                "remote_address": address,
+                "tls_version": secure.version(),
+                "message": "TCP и TLS успешно установлены по IPv6; сертификат проверен.",
+            }
+    finally:
+        if not raw._closed:
+            raw.close()
+
+
+def check_http_ipv6(hostname: str, addresses: list[str]) -> dict[str, Any]:
+    """Fetch the root page over IPv6 while retaining hostname-based TLS SNI/cert checks."""
+    if not addresses:
+        return {"status": "not_available", "message": "Для узла не получено IPv6 AAAA-записей."}
+
+    class IPv6HTTPSConnection(http.client.HTTPSConnection):
+        def connect(self):
+            raw, address = _connect_ipv6(self.host, self.port, addresses)
+            self._nghttp_ipv6_address = address
+            try:
+                self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+            except Exception:
+                raw.close()
+                raise
+
+    connection = IPv6HTTPSConnection(
+        hostname, 443, timeout=TIMEOUT_SECONDS, context=ssl.create_default_context()
+    )
+    try:
+        connection.request("GET", "/", headers={"User-Agent": "NetworkGuardian/0.1"})
+        response = connection.getresponse()
+        response.read(1024)
+        return {
+            "status": "ok",
+            "address_family": "IPv6",
+            "remote_address": getattr(connection, "_nghttp_ipv6_address", None),
+            "http_status": response.status,
+            "reason": response.reason,
+            "message": (
+                "Сайт вернул HTTP-ответ по IPv6."
+                if response.status < 500
+                else "IPv6-соединение установлено, но сайт вернул серверную ошибку HTTP."
+            ),
+        }
+    finally:
+        connection.close()
+
+
 def check_https(hostname: str) -> dict[str, Any]:
-    """Check TCP + TLS to a host; this does not verify its page content."""
+    """Check TCP + TLS to a host using the system's normal address selection."""
     context = ssl.create_default_context()
     with socket.create_connection((hostname, 443), timeout=TIMEOUT_SECONDS) as raw:
         with context.wrap_socket(raw, server_hostname=hostname) as secure:
@@ -1435,14 +1517,12 @@ def check_https(hostname: str) -> dict[str, Any]:
 
 
 def check_http(hostname: str) -> dict[str, Any]:
-    """Request the site's root page and report its HTTP response status."""
+    """Request the site's root page using the system's normal address selection."""
     connection = http.client.HTTPSConnection(
         hostname, 443, timeout=TIMEOUT_SECONDS, context=ssl.create_default_context()
     )
     try:
-        connection.request(
-            "GET", "/", headers={"User-Agent": "NetworkGuardian/0.1"}
-        )
+        connection.request("GET", "/", headers={"User-Agent": "NetworkGuardian/0.1"})
         response = connection.getresponse()
         response.read(1024)
         return {
@@ -1457,6 +1537,66 @@ def check_http(hostname: str) -> dict[str, Any]:
         }
     finally:
         connection.close()
+
+
+def check_ipv6_route(destination: str) -> dict[str, Any]:
+    """Ask Windows Find-NetRoute which interface it selects for an IPv6 destination."""
+    try:
+        parsed = ipaddress.ip_address(destination)
+        if parsed.version != 6:
+            raise ValueError("Ожидался IPv6-адрес.")
+    except ValueError as exc:
+        return {"status": "error", "message": f"Некорректный IPv6-адрес назначения: {exc}"}
+
+    encoded = base64.b64encode(str(parsed).encode("ascii")).decode("ascii")
+    command = r"""
+$destination = [Text.Encoding]::ASCII.GetString([Convert]::FromBase64String('__DEST__'))
+try {
+    $route = Find-NetRoute -RemoteIPAddress $destination -ErrorAction Stop |
+        Where-Object { $_.PSObject.Properties.Name -contains 'InterfaceIndex' } |
+        Select-Object -First 1
+    if ($null -eq $route) {
+        @{ status = 'unknown'; message = 'Find-NetRoute не вернул маршрут IPv6.' } |
+            ConvertTo-Json -Compress
+    } else {
+        $adapter = Get-NetAdapter -InterfaceIndex $route.InterfaceIndex -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+        @{
+            status = 'selected'
+            destination = $destination
+            interface_index = [int]$route.InterfaceIndex
+            interface_alias = if ($adapter) { [string]$adapter.Name } else { $null }
+            destination_prefix = [string]$route.DestinationPrefix
+            next_hop = [string]$route.NextHop
+            route_metric = $route.RouteMetric
+        } | ConvertTo-Json -Compress
+    }
+} catch {
+    @{ status = 'error'; message = $_.Exception.Message } | ConvertTo-Json -Compress
+}
+""".replace("__DEST__", encoded)
+    try:
+        completed = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=TIMEOUT_SECONDS * 2, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {"status": "timeout", "destination": str(parsed), "message": "Find-NetRoute IPv6 превысил время ожидания."}
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"status": "error", "destination": str(parsed), "message": f"Не удалось выполнить Find-NetRoute IPv6: {exc}"}
+    if completed.returncode != 0:
+        return {"status": "error", "destination": str(parsed), "message": completed.stderr.strip() or "PowerShell не смог получить IPv6-маршрут."}
+    try:
+        result = json.loads(completed.stdout or "{}")
+        if not isinstance(result, dict):
+            raise ValueError("Ожидался JSON-объект.")
+        result.setdefault("destination", str(parsed))
+        result.setdefault("interface_index", None)
+        result.setdefault("interface_alias", None)
+        return result
+    except (json.JSONDecodeError, ValueError) as exc:
+        return {"status": "error", "destination": str(parsed), "message": f"Некорректный ответ Find-NetRoute IPv6: {exc}"}
 
 
 def run_diagnostics(target: str = DEFAULT_TARGET) -> dict[str, Any]:
@@ -1498,7 +1638,27 @@ def run_diagnostics(target: str = DEFAULT_TARGET) -> dict[str, Any]:
     http["duration_ms"] = elapsed
     checks["http"] = http
 
-    route, elapsed = _timed_check(lambda: check_route(target))
+    ipv6_addresses = dns.get("ipv6_addresses", [])
+    https_ipv6, elapsed = _timed_check(lambda: check_https_ipv6(target, ipv6_addresses))
+    https_ipv6["duration_ms"] = elapsed
+    checks["https_ipv6"] = https_ipv6
+
+    http_ipv6, elapsed = _timed_check(lambda: check_http_ipv6(target, ipv6_addresses))
+    http_ipv6["duration_ms"] = elapsed
+    checks["http_ipv6"] = http_ipv6
+
+    ipv6_route, elapsed = _timed_check(
+        lambda: check_ipv6_route(ipv6_addresses[0]) if ipv6_addresses else {
+            "status": "not_available",
+            "message": "IPv6-маршрут не проверялся: AAAA-записи отсутствуют.",
+        }
+    )
+    ipv6_route["duration_ms"] = elapsed
+    checks["ipv6_route"] = ipv6_route
+
+    route, elapsed = _timed_check(
+        lambda: check_route(target, address_family=6 if not dns.get("addresses") and ipv6_addresses else 4)
+    )
     route["duration_ms"] = elapsed
     checks["route"] = route
 
