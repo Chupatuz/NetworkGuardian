@@ -14,6 +14,7 @@ from src.network_guardian.diagnostic_core import (
     check_http_ipv6,
     check_ipv6_route,
     _analyze_ipv6_route_table,
+    _ipv6_connection_failure,
     check_route,
     get_default_gateway,
     get_local_ip,
@@ -1144,6 +1145,13 @@ class DiagnosticCoreTests(unittest.TestCase):
 
 
 class IPv6RouteTableTests(unittest.TestCase):
+    def test_windows_network_unreachable_is_classified_as_no_route(self):
+        exc = OSError("network unreachable")
+        exc.winerror = 10051
+        result = _ipv6_connection_failure(exc)
+        self.assertEqual(result["status"], "no_route")
+        self.assertIn("IPv6", result["message"])
+
     def _route(self, index, prefix, metric=10, interface_metric=5, next_hop="::"):
         return {
             "InterfaceIndex": index, "DestinationPrefix": prefix,
