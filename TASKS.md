@@ -157,7 +157,7 @@ Deferred: multiple A-record destination fan-out, IPv6 route selection, local HTT
 
 - [x] Follow-up fix: query A and AAAA through Windows DNS Client (`Resolve-DnsName`) instead of Winsock `getaddrinfo`, which failed to return IPv6 answers on the owner's Windows/Python environment.
 - [x] Windows CI: compile, live collector smoke test, and complete unit suite passed for the Windows DNS Client implementation (run `51854952501`).
-- [ ] Owner reruns the IPv6-only target test and confirms `ipv6.google.com` appears in `ipv6_addresses` with status `no_ipv4_records`.
+- [x] Owner confirmed `ipv6.google.com` returns an AAAA address, no A address, and `no_ipv4_records`; a dual-stack google.com result also contains both families (2026-12-26).
 
 
 ## QUEST 006 — IPv6 diagnostics
