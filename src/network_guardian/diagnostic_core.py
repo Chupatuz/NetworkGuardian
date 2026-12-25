@@ -1446,11 +1446,29 @@ def _connect_ipv6(hostname: str, port: int, addresses: list[str]) -> tuple[socke
     raise OSError(f"Не удалось подключиться по IPv6 к {hostname}:{port}: {detail}")
 
 
+def _ipv6_connection_failure(exc: OSError) -> dict[str, Any] | None:
+    """Distinguish a missing IPv6 network route from other connection failures."""
+    code = getattr(exc, "winerror", None) or getattr(exc, "errno", None)
+    if code == 10051:
+        return {
+            "status": "no_route",
+            "message": "Windows сообщает, что IPv6-сеть недоступна: нет применимого маршрута или интерфейса.",
+            "error": str(exc),
+        }
+    return None
+
+
 def check_https_ipv6(hostname: str, addresses: list[str]) -> dict[str, Any]:
     """Check TCP + certificate-validated TLS over an explicitly resolved IPv6 address."""
     if not addresses:
         return {"status": "not_available", "message": "Для узла не получено IPv6 AAAA-записей."}
-    raw, address = _connect_ipv6(hostname, 443, addresses)
+    try:
+        raw, address = _connect_ipv6(hostname, 443, addresses)
+    except OSError as exc:
+        classified = _ipv6_connection_failure(exc)
+        if classified:
+            return classified
+        raise
     context = ssl.create_default_context()
     try:
         with context.wrap_socket(raw, server_hostname=hostname) as secure:
@@ -1485,7 +1503,13 @@ def check_http_ipv6(hostname: str, addresses: list[str]) -> dict[str, Any]:
         hostname, 443, timeout=TIMEOUT_SECONDS, context=ssl.create_default_context()
     )
     try:
-        connection.request("GET", "/", headers={"User-Agent": "NetworkGuardian/0.1"})
+        try:
+            connection.request("GET", "/", headers={"User-Agent": "NetworkGuardian/0.1"})
+        except OSError as exc:
+            classified = _ipv6_connection_failure(exc)
+            if classified:
+                return classified
+            raise
         response = connection.getresponse()
         response.read(1024)
         return {
@@ -1826,10 +1850,12 @@ try {
     $route = $found | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_NetRoute' } | Select-Object -First 1
     if ($route) {
         $adapter = Get-NetAdapter -InterfaceIndex $route.InterfaceIndex -ErrorAction SilentlyContinue | Select-Object -First 1
+        $alias = $null
+        if ($adapter) { $alias = [string]$adapter.Name }
         $find = @{
             status = 'selected'; destination = $destination
             interface_index = [int]$route.InterfaceIndex
-            interface_alias = if ($adapter) { [string]$adapter.Name } else { $null }
+            interface_alias = $alias
             destination_prefix = [string]$route.DestinationPrefix
             next_hop = [string]$route.NextHop
             route_metric = $route.RouteMetric
