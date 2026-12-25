@@ -1676,6 +1676,8 @@ def _analyze_ipv6_configuration(payload: dict[str, Any], default_route_analysis:
             idx = _optional_int(item.get("InterfaceIndex"))
             if idx is not None: connected.add(idx)
     if not connected: connected = set(up_indexes)
+    active_indexes = connected or up_indexes
+    active_usable = [item for item in usable if not active_indexes or item["interface_index"] in active_indexes]
     all_disabled = bool(up_indexes) and up_indexes.issubset(disabled) and not (up_indexes & enabled)
     default_selected = default_route_analysis.get("status") == "selected"
     probes = [x for x in _items(payload.get("gateway_probe")) if isinstance(x, dict)]
@@ -1684,7 +1686,7 @@ def _analyze_ipv6_configuration(payload: dict[str, Any], default_route_analysis:
     if probe is None and len(probes) == 1: probe = probes[0]
     if all_disabled:
         reason, message, confidence = "ipv6_disabled", "Привязка IPv6 отключена на всех обнаруженных активных сетевых адаптерах.", "high"
-    elif usable and not default_selected and destination_route_analysis.get("status") != "selected":
+    elif active_usable and not default_selected and destination_route_analysis.get("status") != "selected":
         reason, message, confidence = "no_default_route", "На интерфейсах есть IPv6 unicast-адреса, но маршрут IPv6 по умолчанию (::/0) не выбран. Проверьте таблицу маршрутов и настройки шлюза.", "high"
     elif not usable and (connected or up_indexes) and (enabled or not bindings):
         reason, message = "no_usable_address", "На активных интерфейсах нет предпочтительного IPv6 unicast-адреса; link-local fe80:: сам по себе не обеспечивает доступ в Интернет."
@@ -1693,6 +1695,8 @@ def _analyze_ipv6_configuration(payload: dict[str, Any], default_route_analysis:
         reason, message, confidence = "gateway_no_reply", "IPv6 default route существует, но шлюз не ответил на один ICMPv6 ping. Это не доказывает недоступность шлюза: ICMPv6 может фильтроваться.", "low"
     elif default_selected and probe and str(probe.get("Status", "")).lower() == "reply":
         reason, message, confidence = "gateway_reply", "IPv6 default route выбран, и шлюз ответил на ICMPv6 ping.", "medium"
+    elif destination_route_analysis.get("status") == "selected":
+        reason, message, confidence = "route_present", "Для адреса назначения найден IPv6-маршрут, хотя отдельный маршрут по умолчанию не выбран.", "medium"
     elif default_selected:
         reason, message, confidence = "route_present", "IPv6 default route выбран; доступность шлюза не удалось подтвердить отдельной проверкой.", "medium"
     else:
@@ -1700,7 +1704,7 @@ def _analyze_ipv6_configuration(payload: dict[str, Any], default_route_analysis:
     return {"status": reason, "reason": reason, "message": message, "confidence": confidence,
             "active_interface_indexes": sorted(connected), "ipv6_binding_disabled_indexes": sorted(disabled),
             "ipv6_binding_enabled_indexes": sorted(enabled), "ipv6_binding_conflicts": sorted(conflicts),
-            "usable_unicast_address_count": len(usable), "link_local_address_count": len(link_local), "gateway_probe": probe}
+            "usable_unicast_address_count": len(active_usable), "link_local_address_count": len(link_local), "gateway_probe": probe}
 
 
 def _analyze_ipv6_route_table(
