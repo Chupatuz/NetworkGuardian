@@ -139,3 +139,7 @@ python gui.py
 ## Verification boundary
 
 GitHub CI validates code on a clean Windows runner. It cannot verify the owner's actual adapters, VPN core, routing table, or local GUI behavior. The two supplied reports are owner-provided live observations, not proof of successful external VPN egress.
+
+### DNS family-isolation follow-up (2026-12-26)
+
+The owner confirmed that PowerShell `Resolve-DnsName ipv6.google.com -Type AAAA` returns the same AAAA address through both the configured system resolver and Cloudflare. The app report still showed Winsock error 11004 with an empty IPv6 list. The system DNS implementation has therefore been changed to issue independent AF_INET and AF_INET6 lookups: an empty/no-data result for A records must not suppress a valid AAAA result. Regression tests were updated. The latest commit is awaiting CI and owner-side Windows 10 verification; do not mark this fix validated until both complete.
