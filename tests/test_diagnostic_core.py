@@ -1134,8 +1134,8 @@ class DiagnosticCoreTests(unittest.TestCase):
              patch("src.network_guardian.diagnostic_core.get_configured_dns_servers", return_value={"status": "ok"}), \
              patch("src.network_guardian.diagnostic_core.check_dns_over_udp", return_value={"status": "nxdomain", "addresses": []}), \
              patch("src.network_guardian.diagnostic_core.compare_dns_results", return_value={"status": "same"}), \
-             patch("src.network_guardian.diagnostic_core.check_https", return_value={"status": "error"}), \
-             patch("src.network_guardian.diagnostic_core.check_http", return_value={"status": "error"}), \
+             patch("src.network_guardian.diagnostic_core.check_https") as https_check, \
+             patch("src.network_guardian.diagnostic_core.check_http") as http_check, \
              patch("src.network_guardian.diagnostic_core.check_https_ipv6", return_value={"status": "not_available"}), \
              patch("src.network_guardian.diagnostic_core.check_http_ipv6", return_value={"status": "not_available"}), \
              patch("src.network_guardian.diagnostic_core.check_route", return_value={"status": "error"}) as route_check, \
@@ -1145,6 +1145,11 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertEqual(report["checks"]["dns"]["status"], "no_ipv4_records")
         route_check.assert_called_once_with("ipv6-only.example", address_family=6)
         ipv6_route.assert_called_once_with("2001:db8::10", set())
+        https_check.assert_not_called()
+        http_check.assert_not_called()
+        self.assertEqual(report["checks"]["https"]["status"], "not_available")
+        self.assertEqual(report["checks"]["http"]["status"], "not_available")
+        self.assertEqual(report["checks"]["https"]["reason"], "no_ipv4_records")
         self.assertEqual(report["checks"]["https_ipv6"]["status"], "not_available")
 
 
@@ -1184,6 +1189,27 @@ class IPv6RouteTableTests(unittest.TestCase):
         result = _ipv6_connection_failure(exc)
         self.assertEqual(result["status"], "no_route")
         self.assertIn("IPv6", result["message"])
+
+    def test_wrapped_windows_network_unreachable_keeps_no_route_classification(self):
+        original = OSError("[WinError 10051] network is unreachable")
+        original.winerror = 10051
+        wrapped = OSError("Не удалось подключиться по IPv6: " + str(original))
+        wrapped.__cause__ = original
+        result = _ipv6_connection_failure(wrapped)
+        self.assertEqual(result["status"], "no_route")
+        self.assertEqual(result["error"], str(wrapped))
+
+    def test_ipv6_socket_wrapper_preserves_original_winsock_error(self):
+        original = OSError("[WinError 10051] network is unreachable")
+        original.winerror = 10051
+        raw = MagicMock()
+        raw.connect.side_effect = original
+        with patch("src.network_guardian.diagnostic_core.socket.socket", return_value=raw):
+            with self.assertRaises(OSError) as caught:
+                from src.network_guardian.diagnostic_core import _connect_ipv6
+                _connect_ipv6("ipv6.example", 443, ["2001:db8::10"])
+        self.assertIs(caught.exception.__cause__, original)
+        self.assertEqual(_ipv6_connection_failure(caught.exception)["status"], "no_route")
 
     def _route(self, index, prefix, metric=10, interface_metric=5, next_hop="::"):
         return {
