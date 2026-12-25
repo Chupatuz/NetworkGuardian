@@ -119,11 +119,12 @@ python -m unittest discover -s tests -v
 - Сетевые настройки не изменяются.
 
 
-## QUEST 006 — IPv6 (implementation committed; verification pending)
+## QUEST 006 — IPv6 (implementation and owner route verification completed; regression fix in CI)
 
 - IPv6 HTTPS/TLS and HTTP checks use AAAA addresses returned by Windows DNS Client; TLS hostname verification and SNI remain bound to the original hostname.
-- IPv6 route lookup uses Windows Find-NetRoute for the first resolved AAAA address. This is a destination-specific Windows decision, not a full IPv6 route-table analysis and not proof of VPN egress.
+- IPv6 route analysis collects the IPv6 route table and interface metrics, applies longest-prefix match, checks default and split-tunnel routes, and compares the selected interface with Find-NetRoute for the first resolved AAAA address. This is route-selection evidence, not proof of VPN egress.
 - Traceroute selects Windows tracert -6 for IPv6-only targets and -4 otherwise.
 - IPv6 snapshot consistency is checked independently by comparing initial/final adapter and IPv6-route fingerprints; unstable snapshots suppress route/VPN conclusions.
-- Windows error 10051 is classified as an unavailable IPv6 route rather than a generic connection error.
-- The IPv4 diagnostics remain separate and unchanged. Windows CI passed on commit 364cf1e (run 51857538951): compile, live collector smoke test, and 82/82 unit tests. Owner-side Windows 10 verification is pending.
+- Windows error 10051 remains classifiable as `no_route` even when the socket layer wraps the original Winsock exception.
+- If system DNS returns no IPv4 A-records, IPv4 HTTP/HTTPS checks are marked `not_available` and skipped instead of reporting a misleading `getaddrinfo` error.
+- The owner verified on Windows 10 that both `ipv6.google.com` (IPv6-only) and `google.com` (dual-stack) resolve correctly; both reports show a stable IPv6 route snapshot with no matching IPv6 route, while IPv4 HTTPS/HTTP work for the dual-stack target. Regression-fix CI is pending.
