@@ -4,7 +4,7 @@
 **Date:** 2026-12-25  
 **Current stage:** QUEST 004.1.1 — VPN false-positive correction (implementation committed; two owner live reports received; expanded local test suite still pending)  
 **Active development branch:** `dev/quest-001-diagnostic-core`  
-**Latest verified development baseline:** `e11b69581f316fff0fd7a7588c38fc14da153370` (the branch is 12 commits ahead of this baseline; see branch history)
+**Latest CI-verified code commit:** `fc0ce0fd271be8e0c1ae6c47da82335e0898865a` (Windows CI: compile + collector smoke-test + 59/59 tests passed). Documentation has since been synchronized with that implementation.
 
 ## Implemented
 
