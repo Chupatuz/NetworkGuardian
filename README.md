@@ -133,6 +133,8 @@ python -m unittest discover -s tests -v
 
 QUEST007 реализован в ветке разработки. Windows CI run 51859249947 прошёл: компиляция, live smoke-test существующего Windows-сборщика интерфейсов и 92/92 unit-теста. Проверка новых IPv6-полей на Windows 10 владельца ещё требуется.
 
+После анализа двух отчётов владельца расширен вывод диагностики IPv6: теперь он показывает назначенные адреса и их AddressState, тип/префикс, принадлежность активному интерфейсу, статистику состояний и активные интерфейсы без подтверждённого результата `ms_tcpip6`. Windows CI run 51859777632 прошёл: компиляция, live collector smoke-test и 94/94 unit-теста. Проверка новых полей на Windows 10 владельца ожидается.
+
 ## QUEST 006 — IPv6 (implementation and owner route verification completed)
 
 - IPv6 HTTPS/TLS and HTTP checks use AAAA addresses returned by Windows DNS Client; TLS hostname verification and SNI remain bound to the original hostname.
