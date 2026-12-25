@@ -345,6 +345,7 @@ class MainWindow(QMainWindow):
                     f"Есть маршрут по умолчанию: {'да' if adapter.get('is_default_route') else 'нет'}",
                     f"Метрика маршрута: {adapter.get('route_metric') if adapter.get('route_metric') is not None else 'не определена'}",
                     f"Метрика интерфейса: {adapter.get('route_interface_metric') if adapter.get('route_interface_metric') is not None else 'не определена'}",
+                    f"Источник метрики интерфейса: {adapter.get('route_interface_metric_source') or 'не определён'}",
                     f"Эффективная метрика: {adapter.get('route_effective_metric') if adapter.get('route_effective_metric') is not None else 'не определена'}",
                     f"Шлюз маршрута: {'напрямую (on-link)' if adapter.get('route_gateway') == '0.0.0.0' else (adapter.get('route_gateway') or 'не указан')}",
                     f"Выбранный маршрут: {'да' if adapter.get('is_primary_default_route') else 'нет'}",
