@@ -1683,6 +1683,8 @@ def _analyze_ipv6_configuration(payload: dict[str, Any], default_route_analysis:
     selected_idx = default_route_analysis.get("selected_interface_index")
     probe = next((x for x in probes if _optional_int(x.get("InterfaceIndex")) == selected_idx), None)
     if probe is None and len(probes) == 1: probe = probes[0]
+    if destination_route_analysis.get("status") == "selected" and destination_route_analysis.get("prefix_length") != 0:
+        probe = None
     if all_disabled:
         reason, message, confidence = "ipv6_disabled", "Привязка IPv6 отключена на всех обнаруженных активных сетевых адаптерах.", "high"
     elif active_usable and default_route_analysis.get("status") == "not_found" and destination_route_analysis.get("status") == "not_found":
