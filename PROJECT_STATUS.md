@@ -40,7 +40,15 @@
 - If candidates belong to different interfaces and metrics are missing or tied across interfaces, the result remains `unknown`.
 - Effective metric is calculated as RouteMetric + InterfaceMetric; missing values are never replaced with zero or a sentinel.
 - The implementation does not rely on the formatted `EffectiveMetric` display field as a guaranteed property of the underlying `MSFT_NetRoute` CIM object.
+- Route-object, Get-NetIPInterface, and netsh metric observations are cross-checked; disagreement is treated as unknown, not resolved by preference.
 - Find-NetRoute is a separate Windows decision for 1.1.1.1 and does not prove all destinations use the same interface or prove successful VPN egress.
+
+## Snapshot consistency
+
+- The PowerShell collector reads adapters and IPv4 routes again at the end of collection and compares normalized fingerprints with the initial snapshot.
+- If adapters or routes changed, the result is marked `unstable_snapshot`; VPN state and route-selection conclusions are suppressed and the overall collection is marked partial.
+- If the final comparison cannot be performed, the snapshot is marked `unverified`; this is not treated as proof of stability.
+- This is a start/end consistency check, not an atomic Windows network snapshot. A transient change that occurs and reverts between the two reads can still escape detection.
 
 ## Owner live verification — 2026-12-25
 
@@ -81,9 +89,9 @@ The owner supplied two complete «Сеть и VPN» reports from the same Window
 
 ## CI verification boundary
 
-- GitHub Actions on Windows Server 2025 / Python 3.14.11 previously passed compilation, the live PowerShell collector smoke-test (`status: ok`, 8 adapters), and **48/48 unit tests** for commit `cac6a31` (2026-12-24).
-- This historical CI result is not a substitute for running the expanded suite on the owner's Windows 10 machine or for validating the owner's actual routing behavior.
-- Do not claim that the latest branch head has passed CI unless its exact workflow run is checked.
+- GitHub Actions for commit `fc0ce0f` (run `51845173975`) passed compilation, the live PowerShell collector smoke-test (`status: ok`, 6 adapters on the CI runner), and **59/59 unit tests** on Windows Server 2025 / Python 3.14.11 (2026-12-25).
+- Earlier CI for commit `cac6a31` also passed 48/48 tests; the newer 59-test run supersedes it for the current implementation.
+- CI is not a substitute for running the expanded suite on the owner's Windows 10 machine or validating the owner's actual routing behavior.
 
 ## Current limitations
 
@@ -91,11 +99,11 @@ The owner supplied two complete «Сеть и VPN» reports from the same Window
 - A Windows VPN profile without an adapter mapping cannot be correlated to route selection.
 - /0 table analysis does not cover every destination; Find-NetRoute currently checks only 1.1.1.1.
 - IPv6 route selection, local HTTP/SOCKS proxy detection, DNS/WebRTC leak checks, and external VPN egress verification are deferred.
-- Collection is sequential in one PowerShell process; a network change during collection can still produce a mixed-time snapshot. Snapshot-consistency hardening is a separate follow-up task.
+- Snapshot consistency is checked by comparing adapter and IPv4-route fingerprints at the start and end of collection. It is not atomic and can miss a transient change that reverts before the final read.
 
 ## Next action
 
-The two owner-provided live reports have been recorded. Next, run the expanded test suite locally and investigate the missing Happ InterfaceMetric. Do not start QUEST 005 until these checks are complete.
+The two owner-provided live reports have been recorded. Next, verify the netsh metric fallback and snapshot-consistency status on the owner's Windows 10 machine, then run the expanded local test suite and GUI responsiveness check. Do not start QUEST 005 until these checks are complete.
 
 Run from the project root:
 
