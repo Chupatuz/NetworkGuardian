@@ -13,6 +13,7 @@ from src.network_guardian.diagnostic_core import (
     check_https_ipv6,
     check_http_ipv6,
     check_ipv6_route,
+    _analyze_ipv6_route_table,
     check_route,
     get_default_gateway,
     get_local_ip,
@@ -1133,13 +1134,96 @@ class DiagnosticCoreTests(unittest.TestCase):
              patch("src.network_guardian.diagnostic_core.check_https", return_value={"status": "error"}), \
              patch("src.network_guardian.diagnostic_core.check_http", return_value={"status": "error"}), \
              patch("src.network_guardian.diagnostic_core.check_route", return_value={"status": "error"}) as route_check, \
-             patch("src.network_guardian.diagnostic_core.check_ipv6_route", return_value={"status": "selected"}) as ipv6_route:
+             patch("src.network_guardian.diagnostic_core.check_ipv6_route_table", return_value={"status": "selected"}) as ipv6_route:
             report = run_diagnostics("ipv6-only.example")
         collect.assert_called_once_with(destination_ip=None)
         self.assertEqual(report["checks"]["dns"]["status"], "no_ipv4_records")
         route_check.assert_called_once_with("ipv6-only.example", address_family=6)
-        ipv6_route.assert_called_once_with("2001:db8::10")
+        ipv6_route.assert_called_once_with("2001:db8::10", set())
         self.assertEqual(report["checks"]["https_ipv6"]["status"], "not_available")
+
+
+class IPv6RouteTableTests(unittest.TestCase):
+    def _route(self, index, prefix, metric=10, interface_metric=5, next_hop="::"):
+        return {
+            "InterfaceIndex": index, "DestinationPrefix": prefix,
+            "RouteMetric": metric, "InterfaceMetric": interface_metric,
+            "NextHop": next_hop,
+        }
+
+    def test_longest_prefix_wins_over_ipv6_default_route(self):
+        payload = {
+            "routes": [
+                self._route(8, "::/0", 10, 25),
+                self._route(39, "2001:db8:1234::/48", 900, 900),
+            ],
+            "interface_metrics": [], "find_route": {
+                "status": "selected", "interface_index": 39, "interface_alias": "Tunnel",
+            },
+            "snapshot_consistent": True,
+        }
+        result = _analyze_ipv6_route_table("2001:db8:1234::10", payload, {39})
+        self.assertEqual(result["status"], "selected")
+        self.assertEqual(result["interface_index"], 39)
+        self.assertEqual(result["destination_route_analysis"]["prefix_length"], 48)
+        self.assertEqual(result["destination_route_analysis"]["agreement"], "match")
+        self.assertEqual(result["traffic_through_detected_vpn"], "yes")
+
+    def test_equal_prefix_routes_use_complete_metrics(self):
+        payload = {
+            "routes": [
+                self._route(8, "::/0", 20, 10),
+                self._route(39, "::/0", 10, 10),
+            ],
+            "interface_metrics": [], "find_route": {"status": "selected", "interface_index": 39},
+            "snapshot_consistent": True,
+        }
+        result = _analyze_ipv6_route_table("2001:4860:4860::8888", payload, {39})
+        self.assertEqual(result["interface_index"], 39)
+        self.assertEqual(result["destination_route_analysis"]["method"], "longest_prefix_then_metric")
+
+    def test_equal_metrics_on_different_interfaces_remain_unknown(self):
+        payload = {
+            "routes": [self._route(8, "::/0", 10, 10), self._route(39, "::/0", 10, 10)],
+            "interface_metrics": [], "find_route": {"status": "selected", "interface_index": 39},
+            "snapshot_consistent": True,
+        }
+        result = _analyze_ipv6_route_table("2001:4860:4860::8888", payload, {39})
+        self.assertEqual(result["status"], "unknown")
+        self.assertIsNone(result["destination_route_analysis"]["selected_interface_index"])
+        self.assertEqual(result["destination_route_analysis"]["agreement"], "unverified")
+
+    def test_split_tunnel_pair_is_detected(self):
+        payload = {
+            "routes": [self._route(39, "::/1"), self._route(39, "8000::/1")],
+            "interface_metrics": [], "find_route": {"status": "selected", "interface_index": 39},
+            "snapshot_consistent": True,
+        }
+        result = _analyze_ipv6_route_table("2001:4860:4860::8888", payload, {39})
+        self.assertEqual(result["split_tunnel_analysis"]["status"], "selected")
+        self.assertEqual(result["split_tunnel_analysis"]["interface_index"], 39)
+
+    def test_missing_ipv6_route_is_not_reported_as_transport_error(self):
+        payload = {
+            "routes": [], "interface_metrics": [],
+            "find_route": {"status": "not_found", "interface_index": None},
+            "snapshot_consistent": True,
+        }
+        result = _analyze_ipv6_route_table("2001:4860:4860::8888", payload, set())
+        self.assertEqual(result["status"], "not_found")
+        self.assertIsNone(result["interface_index"])
+        self.assertEqual(result["traffic_through_detected_vpn"], "unknown")
+
+    def test_unstable_ipv6_snapshot_suppresses_route_conclusions(self):
+        payload = {
+            "routes": [self._route(39, "::/0")],
+            "interface_metrics": [], "find_route": {"status": "selected", "interface_index": 39},
+            "snapshot_consistent": False,
+        }
+        result = _analyze_ipv6_route_table("2001:4860:4860::8888", payload, {39})
+        self.assertEqual(result["status"], "unstable_snapshot")
+        self.assertIsNone(result["interface_index"])
+        self.assertEqual(result["traffic_through_detected_vpn"], "unknown")
 
 
 if __name__ == "__main__":
