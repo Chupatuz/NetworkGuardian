@@ -243,6 +243,9 @@ class MainWindow(QMainWindow):
         dns = checks.get("dns", {})
         https = checks.get("https", {})
         http = checks.get("http", {})
+        https_ipv6 = checks.get("https_ipv6", {})
+        http_ipv6 = checks.get("http_ipv6", {})
+        ipv6_route = checks.get("ipv6_route", {})
         gateway = checks.get("gateway", {})
 
         external_status = external.get("status", "unknown")
@@ -273,6 +276,11 @@ class MainWindow(QMainWindow):
             site_detail += f' ({https["tls_version"]})'
         if http.get("http_status") is not None:
             site_detail += f'\nHTTP: {http["http_status"]} {http.get("reason", "")}'
+        site_detail += f'\nIPv6 HTTPS: {https_ipv6.get("status", "unknown")} — {https_ipv6.get("message", "")}'
+        if https_ipv6.get("tls_version"):
+            site_detail += f' ({https_ipv6["tls_version"]})'
+        if http_ipv6.get("http_status") is not None:
+            site_detail += f'\nIPv6 HTTP: {http_ipv6["http_status"]} {http_ipv6.get("reason", "")}'
         self.cards["website"].set_result(site_status, site_detail)
 
         gateway_detail = gateway.get("message", "Проверка шлюза.")
@@ -313,6 +321,12 @@ class MainWindow(QMainWindow):
                 if interfaces.get("ipv4_routing", {}).get("find_net_route", {}).get("destination") is None
                 else "Find-NetRoute не вернул выбранный интерфейс."
             ),
+            "",
+            "АНАЛИЗ IPv6",
+            f"IPv6 HTTPS: {https_ipv6.get('status', 'unknown')} — {https_ipv6.get('message', '')}",
+            f"IPv6 HTTP: {http_ipv6.get('status', 'unknown')} — {http_ipv6.get('message', '')}",
+            f"IPv6 Find-NetRoute: {ipv6_route.get('status', 'unknown')} — интерфейс №{ipv6_route.get('interface_index') or 'не определён'} ({ipv6_route.get('interface_alias') or 'имя не получено'})",
+            ipv6_route.get("message", "IPv6-маршрут не проверен."),
             "",
             "МАРШРУТ К КОНКРЕТНОМУ НАЗНАЧЕНИЮ",
             f"IPv4 назначения: {interfaces.get('ipv4_routing', {}).get('destination_route_analysis', {}).get('destination_ip') or 'не определён (DNS не вернул IPv4)'}",
