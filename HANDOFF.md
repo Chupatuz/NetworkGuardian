@@ -19,7 +19,7 @@ This file is the continuity note for continuing work. The repository and committ
 
 ## Current stage
 
-**QUEST 005 — destination-specific IPv4 route analysis.** The owner has verified the prior stage on Windows 10: compileall completed, **59/59 tests passed**, both VPN-on/off GUI reports showed stable snapshots and correct route selection, and the owner confirmed the GUI works correctly. QUEST 005's first implementation is committed to the development branch. Windows CI run `51848678561` passed compile, live collector smoke-test, and **63/63 tests**; live owner verification of the new destination-specific behavior is pending.
+**QUEST 005 — destination-specific IPv4 route analysis.** The owner has verified the prior stage on Windows 10: compileall completed, **59/59 tests passed**, both VPN-on/off GUI reports showed stable snapshots and correct route selection, and the owner confirmed the GUI works correctly. QUEST 005's first implementation is committed to the development branch. Windows CI run `51848912707` passed compile, live collector smoke-test, and **65/65 tests**; live owner verification of the new destination-specific behavior is pending.
 
 ## Current implementation
 
@@ -97,7 +97,7 @@ Keep README, PROJECT_STATUS, TASKS, and this handoff aligned with the canonical 
 ## CI and verification boundary
 
 - Prior QUEST 004.1 code commit `fc0ce0f` (run `51845173975`) passed compilation, live PowerShell collector smoke-test (`status: ok`), and 59/59 unit tests.
-- QUEST 005 code commit `fd9571af05b0d4d063e3aeed83848a91ae3b57d2` (run `51848678561`) passed compilation, live PowerShell collector smoke-test (`status: ok`), and **63/63 unit tests** on Windows Server 2025 / Python 3.14.11 (2026-12-25).
+- QUEST 005 code/test commit `bc5fb1e1020381f0780f43db77a3966e3b74718c` (run `51848912707`) passed compilation, live PowerShell collector smoke-test (`status: ok`), and **65/65 unit tests** on Windows Server 2025 / Python 3.14.11 (2026-12-25).
 - Owner's 59/59 local Windows 10 test run and GUI confirmation were completed before the new QUEST 005 code. Do not treat them as local verification of QUEST 005.
 
 The owner ran `python -m compileall -q src tests` and `python -m unittest discover -s tests -v` on Windows 10 on 2026-12-26; all **59/59 tests passed**. The owner also confirmed the GUI works correctly. These checks cover the code before the current QUEST 005 destination-route changes, not the latest branch head.
