@@ -21,9 +21,9 @@
 - Initial/final snapshots now include IPv6 interfaces, addresses, adapter binding states, adapters, and routes. A changed or unverified snapshot suppresses cause conclusions.
 - GUI displays the diagnosis reason, explanation, and confidence alongside the existing IPv6 route analysis.
 - Regression tests cover disabled bindings, link-local-only addressing, missing default route, destination-specific route, gateway response/no-response, and unstable snapshots.
-- The implementation is committed to the active development branch. Windows CI compilation, live collector smoke test, full test suite, and owner-side Windows 10 verification remain pending.
+- The implementation is committed to the active development branch. Windows CI run 51859249947 passed compilation, the live Windows network collector smoke test, and 92/92 unit tests. Owner-side Windows 10 verification of the new IPv6 configuration diagnosis remains pending.
 
-## QUEST 006 — IPv6 diagnostics (route implementation owner-verified; follow-up fixes in CI)
+## QUEST 006 — IPv6 diagnostics (route implementation and follow-up fixes owner-verified)
 
 - Windows DNS Client independently resolves A and AAAA. The owner supplied reports confirming an AAAA answer for ipv6.google.com with no A answer, and both A/AAAA answers for google.com.
 - IPv6 TCP/TLS and HTTPS/HTTP use validated numeric AAAA addresses, while TLS SNI and certificate validation retain the original hostname.
@@ -37,7 +37,7 @@
 - GUI shows IPv6 destination route, default route, split tunnel, Find-NetRoute agreement, VPN correlation, and snapshot consistency.
 - Regression tests cover longest-prefix, metric choice and ties, split tunnel, missing route, unstable snapshots, and Windows network-unreachable classification.
 - Owner's two Windows 10 reports (2026-12-26) show AAAA answers for both IPv6-only and dual-stack targets, stable IPv6 snapshots, no matching IPv6 route, and `Find-NetRoute` network-unreachable. The dual-stack report confirms IPv4 HTTP 301 and TLS 1.3 remain successful through the separately selected IPv4 path.
-- The latest reports therefore verify the IPv6 route-table collector on the owner's Windows 10. The follow-up fixes for wrapped 10051 and skipped IPv4 checks are committed; their Windows CI and owner-side regression verification remain pending.
+- The latest reports therefore verify the IPv6 route-table collector and follow-up fixes on the owner's Windows 10. Wrapped 10051 classification and skipped IPv4 checks were confirmed in the fresh GUI reports.
 
 ## QUEST 005 — Destination-specific IPv4 route analysis
 
