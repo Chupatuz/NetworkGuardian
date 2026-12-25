@@ -19,7 +19,7 @@ This file is the continuity note for continuing work. The repository and committ
 
 ## Current stage
 
-**QUEST 005 — destination-specific IPv4 route analysis and DNS edge-case correction.** The owner verified VPN-off and VPN-on route selection on Windows 10 (2026-12-26): table analysis and Find-NetRoute agreed in both reports and snapshots were stable. The owner also checked `ipv6.google.com`: no A record was returned, while an AAAA record was returned by both the system and Cloudflare resolver. The latest code now distinguishes IPv6-only DNS from NXDOMAIN and explains when IPv4 Find-NetRoute is skipped. CI and owner local verification of these latest changes are pending.
+**QUEST 005 — destination-specific IPv4 route analysis and IPv6 DNS correction.** The owner verified VPN-off and VPN-on route selection on Windows 10 (2026-12-26): table analysis and Find-NetRoute agreed in both reports and snapshots were stable. The owner confirmed that PowerShell resolves an AAAA record for `ipv6.google.com`, while Python 3.14.7 Winsock `getaddrinfo` fails to return IPv6 for both `google.com` and `ipv6.google.com`. The implementation now queries A/AAAA through Windows DNS Client (`Resolve-DnsName`). Windows CI run `51854952501` passed; owner-side verification of this resolver remains pending.
 
 ## Current implementation
 
@@ -27,7 +27,7 @@ This file is the continuity note for continuing work. The repository and committ
 
 - `main.py` remains the CLI entry point.
 - `src/network_guardian/diagnostic_core.py` contains the existing diagnostics and `run_diagnostics(target)`. It resolves the target domain first and passes the first resolved IPv4 address into the Windows route collector.
-- System DNS now resolves both IPv4 and IPv6 via `getaddrinfo(AF_UNSPEC)`, returning IPv4 in `addresses` and IPv6 in `ipv6_addresses`. IPv6-only targets use `no_ipv4_records` instead of `nxdomain`.
+- System DNS now resolves A and AAAA independently through Windows DNS Client (`Resolve-DnsName`), returning IPv4 in `addresses` and IPv6 in `ipv6_addresses`. IPv6-only targets use `no_ipv4_records` instead of `nxdomain`.
 - Configured DNS servers, independent Cloudflare UDP/53 A query and answer comparison.
 - External TCP, repeated TCP setup-time sample, HTTPS/TLS, HTTP, gateway ping, and bounded Windows `tracert`.
 - Human-readable and JSON report modes.
@@ -83,7 +83,7 @@ The owner supplied two complete GUI reports from the same Windows 10 machine.
 
 ## Next actions
 
-1. Run compileall and the complete unit suite on the owner's Windows 10 installation against the latest DNS/GUI changes.
+1. Pull the latest branch, run compileall and the complete unit suite on the owner's Windows 10 installation, then test `ipv6.google.com` in the GUI. Expected DNS result: `no_ipv4_records`, empty `addresses`, populated `ipv6_addresses`.
 2. Confirm CI passes for the latest code.
 3. Close QUEST 005 and start QUEST 006 — IPv6 route selection. Multiple A-record fan-out and proxy/leak diagnostics remain later candidates.
 
@@ -119,4 +119,4 @@ The owner ran `python -m compileall -q src tests` and `python -m unittest discov
 
 ## DNS family-isolation follow-up — 2026-12-26
 
-The owner confirmed that PowerShell resolves the AAAA record for `ipv6.google.com` through both the system resolver and Cloudflare, while the app still reported Winsock 11004 and no IPv6 addresses. The previous AF_UNSPEC call could allow the no-data result for one address family to hide the other. `check_dns` now performs independent AF_INET and AF_INET6 lookups and combines their results; regression tests cover IPv6-only and dual-stack answers. Latest branch commit: `8511c4e`. CI and owner-side Windows 10 verification are still pending. Expected owner result for this target: `status: no_ipv4_records`, empty IPv4 `addresses`, and the AAAA value in `ipv6_addresses`. IPv6 route selection remains out of scope.
+The owner confirmed that PowerShell resolves the AAAA record for `ipv6.google.com`, while Python 3.14.7 Winsock `getaddrinfo` returns 11004 for IPv6 even on `google.com`. `check_dns` now queries A and AAAA independently through Windows DNS Client (`Resolve-DnsName`). Regression tests cover IPv4-only, IPv6-only, dual-stack, NXDOMAIN, timeout, and malformed output. Windows CI run `51854952501` passed compilation, collector smoke test, and unit tests. Owner-side Windows 10 verification is pending. Expected result for `ipv6.google.com`: `status: no_ipv4_records`, empty IPv4 `addresses`, populated `ipv6_addresses`. IPv6 route selection remains out of scope.
