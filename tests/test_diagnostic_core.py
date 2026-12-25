@@ -1317,6 +1317,44 @@ class IPv6RouteTableTests(unittest.TestCase):
         self.assertEqual(result["link_local_address_count"], 1)
         self.assertEqual(result["usable_unicast_address_count"], 0)
 
+    def test_ipv6_diagnosis_exposes_nonpreferred_and_link_local_address_states(self):
+        from src.network_guardian.diagnostic_core import _analyze_ipv6_configuration
+        result = _analyze_ipv6_configuration({
+            "snapshot_consistent": True,
+            "adapters": [{"ifIndex": 8, "Status": "Up"}, {"ifIndex": 9, "Status": "Up"}],
+            "ip_interfaces": [
+                {"InterfaceIndex": 8, "ConnectionState": "Connected"},
+                {"InterfaceIndex": 9, "ConnectionState": "Connected"},
+            ],
+            "ipv6_bindings": [
+                {"InterfaceIndex": 8, "Enabled": True},
+                {"InterfaceIndex": 9, "Enabled": True},
+            ],
+            "ip_addresses": [
+                {"InterfaceIndex": 8, "IPAddress": "fe80::1234", "AddressState": "Preferred", "PrefixLength": 64},
+                {"InterfaceIndex": 9, "IPAddress": "fdfd::1234", "AddressState": "Deprecated", "PrefixLength": 64},
+            ],
+        }, {"status": "not_found"}, {"status": "not_found"})
+        self.assertEqual(result["reason"], "no_usable_address")
+        self.assertEqual(result["link_local_address_count"], 1)
+        self.assertEqual(result["assigned_unicast_address_count"], 1)
+        self.assertEqual(result["usable_unicast_address_count"], 0)
+        self.assertEqual(result["address_state_counts"], {"preferred": 1, "deprecated": 1})
+        self.assertIn("AddressState", result["message"])
+        self.assertEqual(result["address_inventory"][1]["address_type"], "unique_local")
+
+    def test_ipv6_diagnosis_reports_active_interfaces_without_binding_evidence(self):
+        from src.network_guardian.diagnostic_core import _analyze_ipv6_configuration
+        result = _analyze_ipv6_configuration({
+            "snapshot_consistent": True,
+            "adapters": [{"ifIndex": 8, "Status": "Up"}],
+            "ip_interfaces": [{"InterfaceIndex": 8, "ConnectionState": "Connected"}],
+            "ipv6_bindings": [{"InterfaceIndex": 39, "Enabled": True}],
+            "ip_addresses": [],
+        }, {"status": "not_found"}, {"status": "not_found"})
+        self.assertEqual(result["ipv6_binding_unknown_active_indexes"], [8])
+        self.assertEqual(result["reason"], "no_usable_address")
+
     def test_ipv6_diagnosis_detects_missing_default_route_with_usable_address(self):
         from src.network_guardian.diagnostic_core import _analyze_ipv6_configuration
         result = _analyze_ipv6_configuration({
