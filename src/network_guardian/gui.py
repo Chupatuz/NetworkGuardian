@@ -336,7 +336,11 @@ class MainWindow(QMainWindow):
             f"Причина состояния IPv6: {ipv6_route.get('ipv6_configuration_diagnosis', {}).get('status', 'unknown')} — {ipv6_route.get('ipv6_configuration_diagnosis', {}).get('message', 'нет данных')}",
             f"Уверенность диагностики IPv6: {ipv6_route.get('ipv6_configuration_diagnosis', {}).get('confidence', 'не определена')}",
             f"IPv6-адреса: назначено unicast={ipv6_route.get('ipv6_configuration_diagnosis', {}).get('assigned_unicast_address_count', 0)}, Preferred={ipv6_route.get('ipv6_configuration_diagnosis', {}).get('usable_unicast_address_count', 0)}, link-local={ipv6_route.get('ipv6_configuration_diagnosis', {}).get('link_local_address_count', 0)}",
-            f"Состояния IPv6-адресов: {ipv6_route.get('ipv6_configuration_diagnosis', {}).get('address_state_counts', {})}",
+            f"Состояния IPv6-адресов (нормализованные): {ipv6_route.get('ipv6_configuration_diagnosis', {}).get('address_state_counts', {})}",
+            *[
+                f"IPv6 {item.get('address', '?')} — {item.get('address_state', 'unknown')} (Windows AddressState={item.get('address_state_raw', 'не получен')}; {item.get('address_type', 'тип неизвестен')})"
+                for item in ipv6_route.get('ipv6_configuration_diagnosis', {}).get('address_inventory', [])
+            ],
             f"Активные интерфейсы без подтверждённой IPv6-привязки: {ipv6_route.get('ipv6_configuration_diagnosis', {}).get('ipv6_binding_unknown_active_indexes', [])}",
             f"IPv6 default route: {ipv6_route.get('default_route_analysis', {}).get('status', 'unknown')} — {ipv6_route.get('default_route_analysis', {}).get('message', 'нет данных')}",
             f"IPv6 split tunnel /1: {ipv6_route.get('split_tunnel_analysis', {}).get('status', 'unknown')} — {ipv6_route.get('split_tunnel_analysis', {}).get('message', 'нет данных')}",
