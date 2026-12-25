@@ -164,7 +164,7 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertEqual(result["status"], "selected")
         self.assertEqual(result["interface_index"], 12)
         self.assertIn("Find-NetRoute", run.call_args.args[0][-1])
-        self.assertIn("2001:db8::10", run.call_args.args[0][-1])
+        self.assertIn("MjAwMTpkYjg6OjEw", run.call_args.args[0][-1])
 
     def test_ipv6_traceroute_uses_windows_ipv6_switch(self):
         completed = type("Completed", (), {"stdout": "", "stderr": "", "returncode": 1})()
