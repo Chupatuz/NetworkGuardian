@@ -162,7 +162,7 @@ Deferred: multiple A-record destination fan-out, IPv6 route selection, local HTT
 
 ## QUEST 006 — IPv6 diagnostics
 
-**Status: full IPv6 route-table implementation committed; Windows CI and owner verification pending.**
+**Status: full IPv6 route-table implementation verified by owner on Windows 10; follow-up classification/skip fix committed, CI pending.**
 
 - [x] Keep Windows DNS Client A/AAAA answers separate.
 - [x] Add IPv6 TCP/TLS and HTTPS checks using validated numeric AAAA addresses, preserving hostname SNI and certificate validation.
@@ -174,10 +174,14 @@ Deferred: multiple A-record destination fan-out, IPv6 route selection, local HTT
 - [x] Correlate selected IPv6 interface with already detected VPN tunnel interfaces without claiming external VPN egress.
 - [x] Compare initial/final IPv6 route and adapter snapshots; suppress route/VPN conclusions if the snapshot changed.
 - [x] Classify Windows error 10051 as unavailable IPv6 route rather than a generic connection failure.
+- [x] Preserve the original Winsock exception as the cause when the numeric IPv6 socket wrapper adds hostname context; classify wrapped 10051 as `no_route`.
+- [x] Skip IPv4 HTTP/HTTPS checks and report `not_available` when Windows DNS returns no IPv4 A-records.
 - [x] Display IPv6 destination route, default route, split tunnel, Find-NetRoute agreement, VPN correlation, and snapshot consistency in the GUI.
 - [x] Add regression tests for longest-prefix selection, metric selection/ties, split tunnel, VPN correlation, missing route, unstable snapshot, and network-unreachable classification.
 - [x] Windows CI commit 364cf1e (run 51857538951): compile passed, live Windows collector smoke test passed, and 82/82 unit tests passed.
-- [ ] Owner runs compileall and the complete unit suite on Windows 10.
-- [ ] Owner tests ipv6.google.com and a dual-stack hostname with Happ enabled and disabled; report route selection and IPv6 HTTPS/HTTP results.
+- [x] Owner tested `ipv6.google.com` and `google.com` with Happ enabled (2026-12-26): AAAA resolution succeeded for both, IPv6 route-table snapshots were stable with no matching route, and IPv6 `Find-NetRoute` reported network unreachable.
+- [x] Owner confirmed dual-stack IPv4 HTTP/HTTPS works while IPv6 transport fails independently; IPv6-only target has no A-record and no IPv4 route analysis.
+- [ ] Verify the latest wrapped-error and no-A IPv4-skip fixes on owner Windows 10 with compileall and the complete unit suite.
+- [ ] Re-run the GUI checks and confirm WinError 10051 is displayed as `no_route`, and IPv4 HTTP/HTTPS are `not_available` for IPv6-only names.
 
 **Remaining scope:** independent UDP AAAA resolver comparison, multiple-AAAA fan-out, full IPv6 metric fallback validation on the owner's machine, and external VPN egress verification.
