@@ -92,7 +92,7 @@
 - [x] Add tests for netsh parsing, fallback selection, conflicting observations, duplicate null entries, and same-interface route candidates.
 - [ ] Owner verifies whether netsh returns a usable metric for Happ on Windows 10. If not, retain `unknown` when competing interfaces cannot be compared.
 - [x] Owner ran the expanded Windows 10 unit suite: **59/59 passed** (2026-12-26).
-- [ ] Confirm GUI responsiveness during a complete diagnostic run.
+- [x] Owner confirmed GUI works correctly and remains responsive (2026-12-26).
 
 ## QUEST 004.1 — Correctness & Documentation
 
@@ -128,12 +128,12 @@
 - [x] GitHub Actions for commit `fc0ce0f` (run `51845173975`): compile check, live Windows collector `status: ok`, and **59/59 unit tests passed**.
 - [ ] Owner checks whether netsh returns a usable metric for Happ on Windows 10.
 - [x] Owner supplied VPN-on and VPN-off reports; both snapshots were `stable` (2026-12-25).
-- [ ] Owner runs the expanded unit suite on Windows 10.
+- [x] Owner ran the expanded Windows 10 unit suite: **59/59 passed** (2026-12-26).
 - [ ] Owner verifies GUI responsiveness during a full diagnostic run.
 
 ## QUEST 005 — Destination-specific IPv4 route analysis
 
-**Status: IN PROGRESS — first implementation committed; CI and owner live verification pending.**
+**Status: CORE PATH VERIFIED — implementation, Windows CI, and owner VPN-on/off live checks passed; edge-case checks remain.**
 
 - [x] Resolve the entered domain through the system DNS resolver before collecting route data.
 - [x] Pass the first resolved IPv4 address to the Windows route collector; do not silently substitute 1.1.1.1 when DNS has no IPv4 answer.
@@ -145,7 +145,8 @@
 - [x] Display the destination IP, selected interface, comparison, and VPN correlation in the GUI.
 - [x] Add unit tests for longest-prefix selection, metric ties, unstable snapshots, and invalid destination input.
 - [x] GitHub Actions for code/test commit `bc5fb1e` (run `51848912707`): compile, Windows collector smoke-test, and **65/65 unit tests passed**.
-- [ ] Owner updates the branch and verifies the destination route in GUI with VPN on and off.
-- [ ] Test a destination with a more-specific route (if one exists) and a domain with no IPv4 A record.
+- [x] Owner verified destination-specific routing in GUI with VPN off and on (2026-12-26): both snapshots `stable`; table analysis and Find-NetRoute agreed (`match`); Ethernet selected without VPN and Happ tunnel selected with VPN; VPN correlation `no` / `yes` respectively.
+- [ ] Test a destination with a more-specific route (if one exists).
+- [ ] Test a domain with no IPv4 A record and confirm destination route analysis is skipped cleanly.
 
 Deferred: multiple A-record destination fan-out, IPv6 route selection, local HTTP/SOCKS proxy discovery, DNS/WebRTC leak checks, and external VPN egress verification.
