@@ -4,7 +4,7 @@
 **Date:** 2026-12-26  
 **Current stage:** QUEST 005 — destination-specific IPv4 route analysis (first implementation committed; CI and owner verification pending)  
 **Active development branch:** `dev/quest-001-diagnostic-core`  
-**Latest CI-verified code commit:** `fd9571af05b0d4d063e3aeed83848a91ae3b57d2` (Windows CI run `51848678561`: compile + collector smoke-test + **63/63 tests passed**). Documentation updates followed.
+**Latest CI-verified code commit:** `bc5fb1e1020381f0780f43db77a3966e3b74718c` (Windows CI run `51848912707`: compile + collector smoke-test + **65/65 tests passed**). Documentation updates followed.
 
 ## QUEST 005 — Destination-specific IPv4 route analysis
 
@@ -15,7 +15,7 @@
 - The destination-selected interface is correlated with detected VPN interfaces, without claiming external VPN egress.
 - GUI displays the resolved destination, table analysis, Find-NetRoute agreement, and VPN correlation.
 - Unit tests cover longest-prefix selection, equal-metric ambiguity, unstable snapshots, and invalid destination input.
-- Initial implementation passed Windows CI: compile, live collector smoke-test, and 63/63 unit tests (run `51848678561`). Owner verification of destination-specific routing on Windows 10 remains pending. Only the first A-record is analyzed; multiple-address fan-out and IPv6 are deferred.
+- Initial implementation passed Windows CI: compile, live collector smoke-test, and 65/65 unit tests (run `51848912707`). Owner verification of destination-specific routing on Windows 10 remains pending. Only the first A-record is analyzed; multiple-address fan-out and IPv6 are deferred.
 
 ## Owner verification — 2026-12-26
 
