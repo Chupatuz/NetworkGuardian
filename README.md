@@ -144,3 +144,8 @@ QUEST007 реализован в ветке разработки. Windows CI run
 - Windows error 10051 remains classifiable as `no_route` even when the socket layer wraps the original Winsock exception.
 - If system DNS returns no IPv4 A-records, IPv4 HTTP/HTTPS checks are marked `not_available` and skipped instead of reporting a misleading `getaddrinfo` error.
 - The owner verified on Windows 10 that both `ipv6.google.com` (IPv6-only) and `google.com` (dual-stack) resolve correctly; both reports show a stable IPv6 route snapshot with no matching IPv6 route, while IPv4 HTTPS/HTTP work for the dual-stack target. Regression-fix CI is pending.
+
+
+### IPv6 AddressState representation
+
+Windows may expose Get-NetIPAddress.AddressState as the numeric NL_DAD_STATE enum in PowerShell JSON. Network Guardian normalizes both numeric and textual forms (0=Invalid, 1=Tentative, 2=Duplicate, 3=Deprecated, 4=Preferred), retains the raw value in address_state_raw, and displays both values in the GUI. This prevents a numeric 4 from being misclassified as a non-Preferred address. Correct address-state classification does not itself imply that a global IPv6 address or usable IPv6 route exists.
