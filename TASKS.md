@@ -140,8 +140,10 @@
 - [x] Expose active interfaces whose IPv6 binding state could not be collected.
 - [x] Show address-state counts and binding-evidence gaps in the GUI.
 - [x] Add regression tests for Deprecated ULA, Preferred link-local, and missing active-interface binding evidence.
-- [ ] Windows CI for follow-up commit `f111ea80cf84b7c58ebe29108fa9b4dbd7265ad2`.
-- [ ] Owner reruns the GUI diagnostic and supplies the expanded `ipv6_configuration_diagnosis` result.
+- [x] Windows CI for the numeric AddressState correction (run `51860260910`): compilation, live Windows collector smoke test, and **96/96 unit tests** passed.
+- [x] Owner supplied a fresh Windows 10 GUI report (2026-12-26): numeric states are now normalized correctly (`4=preferred`, `3=deprecated`), raw values are retained, and counts are grouped by canonical state.
+- [x] Owner report confirms the diagnosis now identifies `no_default_route` instead of incorrectly reporting `no_usable_address`; IPv6 route table and Find-NetRoute still show no route.
+- [ ] Owner runs compileall and the full expanded unit suite locally on Windows 10.
 
 
 **Status: implemented; Windows CI passed (92/92), owner-side Windows 10 verification pending.**
