@@ -1688,7 +1688,7 @@ def _analyze_ipv6_configuration(payload: dict[str, Any], default_route_analysis:
         reason, message, confidence = "ipv6_disabled", "Привязка IPv6 отключена на всех обнаруженных активных сетевых адаптерах.", "high"
     elif active_usable and not default_selected and destination_route_analysis.get("status") != "selected":
         reason, message, confidence = "no_default_route", "На интерфейсах есть IPv6 unicast-адреса, но маршрут IPv6 по умолчанию (::/0) не выбран. Проверьте таблицу маршрутов и настройки шлюза.", "high"
-    elif not usable and (connected or up_indexes) and (enabled or not bindings):
+    elif not active_usable and (connected or up_indexes) and (enabled or not bindings):
         reason, message = "no_usable_address", "На активных интерфейсах нет предпочтительного IPv6 unicast-адреса; link-local fe80:: сам по себе не обеспечивает доступ в Интернет."
         confidence = "medium" if bindings else "limited"
     elif default_selected and probe and str(probe.get("Status", "")).lower() == "no_reply":
