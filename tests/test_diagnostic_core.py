@@ -55,6 +55,27 @@ class DiagnosticCoreTests(unittest.TestCase):
             result = check_dns("missing.example")
         self.assertEqual(result["status"], "nxdomain")
 
+    def test_system_dns_distinguishes_ipv6_only_name_from_nxdomain(self):
+        ipv6_result = (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::10", 0, 0, 0))
+        with patch("src.network_guardian.diagnostic_core.socket.getaddrinfo", return_value=[ipv6_result]) as resolve:
+            result = check_dns("ipv6-only.example")
+        resolve.assert_called_once_with("ipv6-only.example", None, family=socket.AF_UNSPEC)
+        self.assertEqual(result["status"], "no_ipv4_records")
+        self.assertEqual(result["addresses"], [])
+        self.assertEqual(result["ipv6_addresses"], ["2001:db8::10"])
+        self.assertIn("IPv6", result["message"])
+
+    def test_system_dns_keeps_ipv4_and_ipv6_addresses_separate(self):
+        results = [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.10", 0)),
+            (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::10", 0, 0, 0)),
+        ]
+        with patch("src.network_guardian.diagnostic_core.socket.getaddrinfo", return_value=results):
+            result = check_dns("dual-stack.example")
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["addresses"], ["192.0.2.10"])
+        self.assertEqual(result["ipv6_addresses"], ["2001:db8::10"])
+
     def test_system_dns_classifies_temporary_failure(self):
         with patch("src.network_guardian.diagnostic_core.socket.getaddrinfo", side_effect=socket.gaierror(socket.EAI_AGAIN, "temporary failure")):
             result = check_dns("example.test")
