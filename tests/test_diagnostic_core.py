@@ -15,6 +15,7 @@ from src.network_guardian.diagnostic_core import (
     get_local_ip,
     get_network_interfaces,
     parse_network_snapshot,
+    _parse_netsh_ipv4_interface_metrics,
 )
 
 
@@ -667,6 +668,140 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertEqual(result["vpn"]["status"], "confirmed")
         self.assertIsNone(result["vpn"]["mapped_windows_profiles"][0]["interface_index"])
         self.assertEqual(result["vpn"]["traffic_through_vpn"], "unknown")
+
+
+    def test_netsh_ipv4_interface_metric_parser_ignores_headers_and_parses_numeric_columns(self):
+        output = """Idx     Met         MTU          State                Name
+---  ----------  ----------  ------------  ---------------------------
+  8          25        1500  connected     Ethernet
+ 39           5        1500  connected     Happ Tunnel
+ 55          35        1500  connected     Radmin VPN
+"""
+        self.assertEqual(
+            _parse_netsh_ipv4_interface_metrics(output),
+            {8: 25, 39: 5, 55: 35},
+        )
+
+    def test_netsh_metric_fallback_resolves_missing_happ_interface_metric(self):
+        result = parse_network_snapshot({
+            "adapters": [
+                {"Name": "Happ Tunnel", "InterfaceDescription": "Happ Tunnel", "ifIndex": 39,
+                 "Status": "Up", "Virtual": True, "HardwareInterface": False},
+                {"Name": "Ethernet", "InterfaceDescription": "Ethernet Controller", "ifIndex": 8,
+                 "Status": "Up", "Virtual": False, "HardwareInterface": True},
+            ],
+            "configurations": [],
+            "default_routes": [
+                {"InterfaceIndex": 39, "DestinationPrefix": "0.0.0.0/0",
+                 "NextHop": "0.0.0.0", "RouteMetric": 0, "InterfaceMetric": None},
+                {"InterfaceIndex": 8, "DestinationPrefix": "0.0.0.0/0",
+                 "NextHop": "192.0.2.1", "RouteMetric": 0, "InterfaceMetric": None},
+            ],
+            "interface_metrics": [
+                {"InterfaceIndex": 39, "InterfaceMetric": None},
+                {"InterfaceIndex": 8, "InterfaceMetric": 25},
+            ],
+            "netsh_ipv4_interfaces": (
+                "Idx Met MTU State Name\\n"
+                "--- --- --- ----- ----\\n"
+                " 39   5 1500 connected Happ Tunnel\\n"
+                "  8  25 1500 connected Ethernet\\n"
+            ),
+            "vpn_connections": [],
+        })
+        analysis = result["ipv4_routing"]["default_route_analysis"]
+        self.assertEqual(analysis["status"], "selected")
+        self.assertEqual(analysis["selected_interface_index"], 39)
+        happ_route = next(r for r in result["default_routes"] if r["interface_index"] == 39)
+        self.assertEqual(happ_route["interface_metric"], 5)
+        self.assertEqual(happ_route["interface_metric_source"], "netsh interface ipv4")
+
+    def test_null_metric_duplicate_does_not_overwrite_a_valid_interface_metric(self):
+        result = parse_network_snapshot({
+            "adapters": [
+                {"Name": "Tunnel", "InterfaceDescription": "Wintun Tunnel", "ifIndex": 42,
+                 "Status": "Up", "Virtual": True, "HardwareInterface": False},
+                {"Name": "Ethernet", "InterfaceDescription": "Ethernet Controller", "ifIndex": 7,
+                 "Status": "Up", "Virtual": False, "HardwareInterface": True},
+            ],
+            "configurations": [],
+            "default_routes": [
+                {"InterfaceIndex": 42, "NextHop": "0.0.0.0", "RouteMetric": 0, "InterfaceMetric": None},
+                {"InterfaceIndex": 7, "NextHop": "192.0.2.1", "RouteMetric": 0, "InterfaceMetric": 30},
+            ],
+            "interface_metrics": [
+                {"InterfaceIndex": 42, "InterfaceMetric": None},
+                {"InterfaceIndex": 42, "InterfaceMetric": 10},
+            ],
+            "vpn_connections": [],
+        })
+        analysis = result["ipv4_routing"]["default_route_analysis"]
+        self.assertEqual(analysis["status"], "selected")
+        self.assertEqual(analysis["selected_interface_index"], 42)
+
+    def test_conflicting_interface_metric_observations_remain_unknown(self):
+        result = parse_network_snapshot({
+            "adapters": [
+                {"Name": "Tunnel", "InterfaceDescription": "Wintun Tunnel", "ifIndex": 42,
+                 "Status": "Up", "Virtual": True, "HardwareInterface": False},
+                {"Name": "Ethernet", "InterfaceDescription": "Ethernet Controller", "ifIndex": 7,
+                 "Status": "Up", "Virtual": False, "HardwareInterface": True},
+            ],
+            "configurations": [],
+            "default_routes": [
+                {"InterfaceIndex": 42, "NextHop": "0.0.0.0", "RouteMetric": 0, "InterfaceMetric": None},
+                {"InterfaceIndex": 7, "NextHop": "192.0.2.1", "RouteMetric": 0, "InterfaceMetric": 25},
+            ],
+            "interface_metrics": [
+                {"InterfaceIndex": 42, "InterfaceMetric": 5},
+                {"InterfaceIndex": 42, "InterfaceMetric": 10},
+            ],
+            "netsh_ipv4_interfaces": (
+                "Idx Met MTU State Name\\n"
+                " 42   5 1500 connected Tunnel\\n"
+            ),
+            "vpn_connections": [],
+        })
+        analysis = result["ipv4_routing"]["default_route_analysis"]
+        self.assertEqual(analysis["status"], "unknown")
+        self.assertIsNone(analysis["selected_interface_index"])
+
+    def test_multiple_default_routes_on_one_interface_still_identify_interface(self):
+        result = parse_network_snapshot({
+            "adapters": [
+                {"Name": "Tunnel", "InterfaceDescription": "Wintun Tunnel", "ifIndex": 42,
+                 "Status": "Up", "Virtual": True, "HardwareInterface": False},
+            ],
+            "configurations": [],
+            "default_routes": [
+                {"InterfaceIndex": 42, "NextHop": "0.0.0.0", "RouteMetric": 0, "InterfaceMetric": None},
+                {"InterfaceIndex": 42, "NextHop": "192.0.2.2", "RouteMetric": 5, "InterfaceMetric": None},
+            ],
+            "vpn_connections": [],
+        })
+        analysis = result["ipv4_routing"]["default_route_analysis"]
+        self.assertEqual(analysis["status"], "selected")
+        self.assertEqual(analysis["selected_interface_index"], 42)
+        self.assertIn("одному интерфейсу", analysis["message"])
+
+    def test_network_collector_requests_netsh_metric_fallback(self):
+        import json
+
+        payload = {
+            "adapters": [], "configurations": [], "ip_addresses": [], "dns_servers": [],
+            "default_routes": [], "ipv4_routes": [], "find_net_route": None,
+            "interface_metrics": [], "netsh_ipv4_interfaces": "",
+            "vpn_connections": [], "collection_error": "",
+        }
+        completed = type("Completed", (), {
+            "stdout": json.dumps(payload), "stderr": "", "returncode": 0,
+        })()
+        with patch("src.network_guardian.diagnostic_core.subprocess.run", return_value=completed) as run:
+            get_network_interfaces()
+        command = run.call_args.args[0][-1]
+        self.assertIn("netsh.exe interface ipv4 show interfaces", command)
+        self.assertIn("netsh_ipv4_interfaces=$netshIPv4Interfaces", command)
+
 
 if __name__ == "__main__":
     unittest.main()
