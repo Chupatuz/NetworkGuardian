@@ -155,6 +155,6 @@
 
 Deferred: multiple A-record destination fan-out, IPv6 route selection, local HTTP/SOCKS proxy discovery, DNS/WebRTC leak checks, and external VPN egress verification.
 
-- [x] Follow-up fix: query Windows system DNS separately with AF_INET and AF_INET6. A no-data response for one family (notably Winsock 11004 for an IPv6-only name) no longer prevents collecting the other family.
+- [x] Follow-up fix: query A and AAAA through Windows DNS Client (`Resolve-DnsName`) instead of Winsock `getaddrinfo`, which failed to return IPv6 answers on the owner's Windows/Python environment.
 - [x] Windows CI: compile, live collector smoke test, and complete unit suite passed for the Windows DNS Client implementation (run `51854952501`).
 - [ ] Owner reruns the IPv6-only target test and confirms `ipv6.google.com` appears in `ipv6_addresses` with status `no_ipv4_records`.
