@@ -49,6 +49,8 @@ This file is the continuity note for continuing work. The repository and committ
 - Both per-user and all-user VPN profile queries must succeed before an empty result is treated as a complete profile inventory. A connected result from either query is enough to confirm an active profile.
 - IPv4 routing reports /0 table analysis, split /1 analysis, and Find-NetRoute for 1.1.1.1 separately.
 - Multiple /0 candidates on different interfaces are compared only when RouteMetric and InterfaceMetric are both present; their sum is used. InterfaceMetric is collected via Get-NetIPInterface, with a fallback to the numeric Met column from `netsh interface ipv4 show interfaces`. Metric source is exposed to the GUI. Conflicting observations remain unknown. If all /0 candidates belong to one interface, that interface can be identified without claiming a unique next hop. Missing metrics or ties across different interfaces produce `unknown`.
+- The collector compares adapter and IPv4-route fingerprints again at the end of collection. A changed snapshot suppresses VPN and route conclusions; an unavailable final check is marked unverified.
+- This start/end comparison is not atomic and can miss a transient network change that reverts before the final read.
 - Do not rely on `EffectiveMetric` as a guaranteed Get-NetRoute CIM property. It may appear as a calculated field in formatted PowerShell output.
 - Find-NetRoute is destination-specific and is not proof of successful external VPN egress.
 
@@ -78,8 +80,9 @@ The owner supplied two complete GUI reports from the same Windows 10 machine.
 ## Next actions
 
 1. Owner checks whether the new `netsh interface ipv4 show interfaces` fallback supplies a metric for Happ and whether the GUI displays its source.
-2. If both Windows sources omit the metric, keep the general /0 result as `unknown`; do not synthesize or substitute zero.
-3. Owner runs from the project root:
+2. Owner verifies the GUI reports a stable snapshot with Happ TUN enabled and disabled. If collection detects a change, the VPN and route conclusions should be unknown.
+3. If all available sources omit the metric, keep the general /0 result as `unknown`; do not synthesize or substitute zero.
+4. Owner runs from the project root:
 
 ```bat
 cd /d E:\GitHub\NetworkGuardian
@@ -88,8 +91,8 @@ python -m unittest discover -s tests -v
 python gui.py
 ```
 
-4. Verify GUI responsiveness during a complete diagnostic run.
-5. After these checks, and only then, begin QUEST 005 (destination-specific route analysis).
+5. Verify GUI responsiveness during a complete diagnostic run.
+6. After these checks, and only then, begin QUEST 005 (destination-specific route analysis).
 
 ## Documentation
 
@@ -100,7 +103,7 @@ Keep README, PROJECT_STATUS, TASKS, and this handoff aligned with the canonical 
 
 ## CI and verification boundary
 
-GitHub Actions on Windows Server 2025 / Python 3.14.11 previously passed compilation, ran the live PowerShell collector successfully (`status: ok`, 8 adapters), and passed **48/48 unit tests** for commit `cac6a31` (2026-12-24). This is a historical CI result, not a claim that the latest branch head has passed CI.
+GitHub Actions for commit `fc0ce0f` (run `51845173975`) passed compilation, ran the live PowerShell collector successfully (`status: ok`, 6 adapters on the CI runner), and passed **59/59 unit tests** on Windows Server 2025 / Python 3.14.11 (2026-12-25).
 
 The original 20-test suite passed on the owner's Windows machine before QUEST 003/004 changes. The owner has now supplied live VPN-on/off reports, but has not yet supplied the expanded local test output. Do not claim local test-suite verification until the owner provides it.
 
@@ -108,7 +111,7 @@ The original 20-test suite passed on the owner's Windows machine before QUEST 00
 
 - Third-party VPN detection is heuristic. Absence of a detected adapter is not proof that no VPN or proxy is active.
 - The current Find-NetRoute destination is fixed at 1.1.1.1.
-- Collection is sequential in one PowerShell process; network changes during collection may produce a mixed-time snapshot.
+- Snapshot consistency is checked by comparing adapter and IPv4-route fingerprints at the start and end of collection. This is not atomic and can miss transient changes that revert before the final read.
 - Local HTTP/SOCKS proxy detection, DNS/WebRTC leak checks, IPv6 route selection, and external VPN egress verification are deferred.
 - Do not record local IP addresses, private interface names, or other private network identifiers in public repository files.
 
