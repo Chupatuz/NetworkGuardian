@@ -1,4 +1,5 @@
 import unittest
+import json
 import socket
 import struct
 from unittest.mock import MagicMock, patch
@@ -57,7 +58,7 @@ class DiagnosticCoreTests(unittest.TestCase):
             "Completed",
             (),
             {
-                "stdout": __import__("json").dumps(payload),
+                "stdout": json.dumps(payload),
                 "stderr": "",
                 "returncode": 0,
             },
