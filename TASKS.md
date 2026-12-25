@@ -176,7 +176,7 @@ Deferred: multiple A-record destination fan-out, IPv6 route selection, local HTT
 - [x] Classify Windows error 10051 as unavailable IPv6 route rather than a generic connection failure.
 - [x] Display IPv6 destination route, default route, split tunnel, Find-NetRoute agreement, VPN correlation, and snapshot consistency in the GUI.
 - [x] Add regression tests for longest-prefix selection, metric selection/ties, split tunnel, VPN correlation, missing route, unstable snapshot, and network-unreachable classification.
-- [ ] Pass Windows CI compilation, live collector smoke test, and complete unit suite for the latest implementation.
+- [x] Windows CI commit 364cf1e (run 51857538951): compile passed, live Windows collector smoke test passed, and 82/82 unit tests passed.
 - [ ] Owner runs compileall and the complete unit suite on Windows 10.
 - [ ] Owner tests ipv6.google.com and a dual-stack hostname with Happ enabled and disabled; report route selection and IPv6 HTTPS/HTTP results.
 
