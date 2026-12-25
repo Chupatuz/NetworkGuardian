@@ -546,6 +546,7 @@ def _parse_network_snapshot_legacy(payload: Any) -> dict[str, Any]:
             "is_default_route": route is not None,
             "route_metric": route["metric"] if route else None,
             "route_interface_metric": route["interface_metric"] if route else None,
+            "route_interface_metric_source": route.get("interface_metric_source") if route else None,
             "route_effective_metric": route["effective_metric"] if route else None,
             "route_gateway": route["gateway"] if route else None,
             "vpn_likely": likely,
