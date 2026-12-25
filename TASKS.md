@@ -133,7 +133,7 @@
 
 ## QUEST 007 — IPv6 configuration and cause-of-no-route diagnosis
 
-**Status: implemented in the development branch; Windows CI and owner-side verification pending.**
+**Status: implemented; Windows CI passed (92/92), owner-side Windows 10 verification pending.**
 
 - [x] Collect per-interface IPv6 binding state through Windows Get-NetAdapterBinding (ms_tcpip6).
 - [x] Collect IPv6 interface connection state and assigned addresses with address state.
