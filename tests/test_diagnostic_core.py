@@ -1332,7 +1332,7 @@ class IPv6RouteTableTests(unittest.TestCase):
         result = _analyze_ipv6_configuration({
             "snapshot_consistent": True,
             "gateway_probe": [{"InterfaceIndex": 8, "NextHop": "fe80::1", "Status": "no_reply"}],
-        }, {"status": "selected", "selected_interface_index": 8}, {"status": "selected"})
+        }, {"status": "selected", "selected_interface_index": 8}, {"status": "selected", "prefix_length": 0})
         self.assertEqual(result["reason"], "gateway_no_reply")
         self.assertEqual(result["confidence"], "low")
         self.assertIn("не доказывает", result["message"])
@@ -1342,7 +1342,7 @@ class IPv6RouteTableTests(unittest.TestCase):
         result = _analyze_ipv6_configuration({
             "snapshot_consistent": True,
             "gateway_probe": [{"InterfaceIndex": 8, "NextHop": "fe80::1", "Status": "reply"}],
-        }, {"status": "selected", "selected_interface_index": 8}, {"status": "selected"})
+        }, {"status": "selected", "selected_interface_index": 8}, {"status": "selected", "prefix_length": 0})
         self.assertEqual(result["reason"], "gateway_reply")
 
     def test_ipv6_diagnosis_does_not_call_specific_route_missing_default(self):
