@@ -1646,7 +1646,7 @@ try {
 
 
 def _analyze_ipv6_configuration(payload: dict[str, Any], default_route_analysis: dict[str, Any], destination_route_analysis: dict[str, Any]) -> dict[str, Any]:
-    """Explain likely IPv6 configuration blockers without treating ICMP silence as proof."""
+    """Explain IPv6 blockers while exposing assigned addresses and their DAD states."""
     if payload.get("snapshot_consistent") is not True:
         return {"status": "unknown", "reason": "snapshot_unverified", "message": "Снимок IPv6-конфигурации нестабилен или не подтверждён; причина не определяется.", "confidence": "none"}
     adapters = [x for x in _items(payload.get("adapters")) if isinstance(x, dict)]
@@ -1655,43 +1655,88 @@ def _analyze_ipv6_configuration(payload: dict[str, Any], default_route_analysis:
     bindings: dict[int, set[bool]] = {}
     for item in _items(payload.get("ipv6_bindings")):
         if isinstance(item, dict):
-            idx, enabled = _optional_int(item.get("InterfaceIndex")), item.get("Enabled")
-            if idx is not None and isinstance(enabled, bool): bindings.setdefault(idx, set()).add(enabled)
+            idx, enabled_value = _optional_int(item.get("InterfaceIndex")), item.get("Enabled")
+            if idx is not None and isinstance(enabled_value, bool):
+                bindings.setdefault(idx, set()).add(enabled_value)
     disabled = {i for i, values in bindings.items() if values == {False}}
     enabled = {i for i, values in bindings.items() if values == {True}}
     conflicts = {i for i, values in bindings.items() if len(values) > 1}
-    usable, link_local = [], []
-    for item in _items(payload.get("ip_addresses")):
-        if not isinstance(item, dict) or str(item.get("AddressState", "Preferred")).lower() != "preferred": continue
-        raw = str(item.get("IPAddress") or "").split("%", 1)[0]
-        try: address = ipaddress.IPv6Address(raw)
-        except ipaddress.AddressValueError: continue
-        if address.is_link_local: link_local.append(raw)
-        elif not (address.is_unspecified or address.is_loopback or address.is_multicast):
-            usable.append({"interface_index": _optional_int(item.get("InterfaceIndex")), "address_type": "unique_local" if address in ipaddress.IPv6Network("fc00::/7") else "global_or_other_unicast"})
     connected = set()
     for item in _items(payload.get("ip_interfaces")):
         if isinstance(item, dict) and str(item.get("ConnectionState", "")).lower() == "connected":
             idx = _optional_int(item.get("InterfaceIndex"))
-            if idx is not None: connected.add(idx)
-    if not connected: connected = set(up_indexes)
+            if idx is not None:
+                connected.add(idx)
+    if not connected:
+        connected = set(up_indexes)
     active_indexes = connected or up_indexes
-    active_usable = [item for item in usable if not active_indexes or item["interface_index"] in active_indexes]
+
+    address_inventory: list[dict[str, Any]] = []
+    address_state_counts: dict[str, int] = {}
+    preferred_unicast: list[dict[str, Any]] = []
+    link_local: list[dict[str, Any]] = []
+    assigned_unicast: list[dict[str, Any]] = []
+    for item in _items(payload.get("ip_addresses")):
+        if not isinstance(item, dict):
+            continue
+        raw = str(item.get("IPAddress") or "").split("%", 1)[0]
+        try:
+            address = ipaddress.IPv6Address(raw)
+        except ipaddress.AddressValueError:
+            continue
+        index = _optional_int(item.get("InterfaceIndex"))
+        state = str(item.get("AddressState") or "unknown").strip().lower()
+        address_state_counts[state] = address_state_counts.get(state, 0) + 1
+        if address.is_link_local:
+            address_type = "link_local"
+        elif address in ipaddress.IPv6Network("fc00::/7"):
+            address_type = "unique_local"
+        elif address.is_unspecified or address.is_loopback or address.is_multicast:
+            address_type = "special"
+        else:
+            address_type = "global_or_other_unicast"
+        record = {
+            "interface_index": index,
+            "address": raw,
+            "address_type": address_type,
+            "address_state": state,
+            "prefix_length": _optional_int(item.get("PrefixLength")),
+            "prefix_origin": str(item.get("PrefixOrigin") or "unknown"),
+            "active_interface": not active_indexes or index in active_indexes,
+            "preferred": state == "preferred",
+        }
+        address_inventory.append(record)
+        if record["active_interface"] and address_type == "link_local":
+            link_local.append(record)
+        if record["active_interface"] and address_type in {"unique_local", "global_or_other_unicast"}:
+            assigned_unicast.append(record)
+            if state == "preferred":
+                preferred_unicast.append(record)
+
+    active_usable = preferred_unicast
+    active_binding_unknown = active_indexes - enabled - disabled - conflicts
     all_disabled = bool(up_indexes) and up_indexes.issubset(disabled) and not (up_indexes & enabled)
     default_selected = default_route_analysis.get("status") == "selected"
     probes = [x for x in _items(payload.get("gateway_probe")) if isinstance(x, dict)]
     selected_idx = default_route_analysis.get("selected_interface_index")
     probe = next((x for x in probes if _optional_int(x.get("InterfaceIndex")) == selected_idx), None)
-    if probe is None and len(probes) == 1: probe = probes[0]
+    if probe is None and len(probes) == 1:
+        probe = probes[0]
     if destination_route_analysis.get("status") == "selected" and destination_route_analysis.get("prefix_length") != 0:
         probe = None
+
     if all_disabled:
         reason, message, confidence = "ipv6_disabled", "Привязка IPv6 отключена на всех обнаруженных активных сетевых адаптерах.", "high"
     elif active_usable and default_route_analysis.get("status") == "not_found" and destination_route_analysis.get("status") == "not_found":
-        reason, message, confidence = "no_default_route", "На интерфейсах есть IPv6 unicast-адреса, но маршрут IPv6 по умолчанию (::/0) не выбран. Проверьте таблицу маршрутов и настройки шлюза.", "high"
+        reason, message, confidence = "no_default_route", "На интерфейсах есть предпочтительные IPv6 unicast-адреса, но маршрут IPv6 по умолчанию (::/0) не выбран. Проверьте таблицу маршрутов и настройки шлюза.", "high"
     elif not active_usable and (connected or up_indexes) and (enabled or not bindings):
-        reason, message = "no_usable_address", "На активных интерфейсах нет предпочтительного IPv6 unicast-адреса; link-local fe80:: сам по себе не обеспечивает доступ в Интернет."
-        confidence = "medium" if bindings else "limited"
+        if assigned_unicast:
+            message = "На активных интерфейсах обнаружены IPv6 unicast-адреса, но ни один не имеет состояние Preferred. Проверьте AddressState (например, Tentative, Deprecated или Duplicate)."
+        elif link_local:
+            message = "Обнаружены только link-local IPv6-адреса fe80::; они обеспечивают связь в локальном сегменте и сами по себе не дают доступ в Интернет."
+        else:
+            message = "На активных интерфейсах не обнаружены IPv6 unicast-адреса."
+        reason, confidence = "no_usable_address", "medium" if bindings else "limited"
     elif default_selected and probe and str(probe.get("Status", "")).lower() == "no_reply":
         reason, message, confidence = "gateway_no_reply", "IPv6 default route существует, но шлюз не ответил на один ICMPv6 ping. Это не доказывает недоступность шлюза: ICMPv6 может фильтроваться.", "low"
     elif default_selected and probe and str(probe.get("Status", "")).lower() == "reply":
@@ -1702,10 +1747,21 @@ def _analyze_ipv6_configuration(payload: dict[str, Any], default_route_analysis:
         reason, message, confidence = "route_present", "IPv6 default route выбран; доступность шлюза не удалось подтвердить отдельной проверкой.", "medium"
     else:
         reason, message, confidence = "unknown", "Недостаточно согласованных данных, чтобы установить причину отсутствия IPv6-маршрута.", "none"
-    return {"status": reason, "reason": reason, "message": message, "confidence": confidence,
-            "active_interface_indexes": sorted(connected), "ipv6_binding_disabled_indexes": sorted(disabled),
-            "ipv6_binding_enabled_indexes": sorted(enabled), "ipv6_binding_conflicts": sorted(conflicts),
-            "usable_unicast_address_count": len(active_usable), "link_local_address_count": len(link_local), "gateway_probe": probe}
+
+    return {
+        "status": reason, "reason": reason, "message": message, "confidence": confidence,
+        "active_interface_indexes": sorted(active_indexes),
+        "ipv6_binding_disabled_indexes": sorted(disabled),
+        "ipv6_binding_enabled_indexes": sorted(enabled),
+        "ipv6_binding_conflicts": sorted(conflicts),
+        "ipv6_binding_unknown_active_indexes": sorted(active_binding_unknown),
+        "usable_unicast_address_count": len(active_usable),
+        "assigned_unicast_address_count": len(assigned_unicast),
+        "link_local_address_count": len(link_local),
+        "address_state_counts": address_state_counts,
+        "address_inventory": address_inventory,
+        "gateway_probe": probe,
+    }
 
 
 def _analyze_ipv6_route_table(
