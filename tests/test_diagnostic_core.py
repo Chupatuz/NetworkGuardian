@@ -1042,8 +1042,9 @@ class DiagnosticCoreTests(unittest.TestCase):
              patch("src.network_guardian.diagnostic_core.check_https", return_value={"status": "error"}), \
              patch("src.network_guardian.diagnostic_core.check_http", return_value={"status": "error"}), \
              patch("src.network_guardian.diagnostic_core.check_route", return_value={"status": "error"}):
-            run_diagnostics("missing.example")
+            report = run_diagnostics("ipv6-only.example")
         collect.assert_called_once_with(destination_ip=None)
+        self.assertEqual(report["checks"]["dns"]["status"], "no_ipv4_records")
 
 
 if __name__ == "__main__":
