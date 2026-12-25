@@ -2,11 +2,13 @@
 
 **Project:** Network Guardian  
 **Date:** 2026-12-26  
-**Current stage:** QUEST 005 — destination-specific IPv4 route analysis (first implementation committed; CI and owner verification pending)  
+**Current stage:** QUEST 005 — destination-specific IPv4 route analysis (core path verified on owner's Windows 10; edge-case checks remain)  
 **Active development branch:** `dev/quest-001-diagnostic-core`  
 **Latest CI-verified code commit:** `bc5fb1e1020381f0780f43db77a3966e3b74718c` (Windows CI run `51848912707`: compile + collector smoke-test + **65/65 tests passed**). Documentation updates followed.
 
 ## QUEST 005 — Destination-specific IPv4 route analysis
+
+**Core path verified on the owner's Windows 10 on 2026-12-26.** With VPN disabled, the target-specific table analysis and Windows Find-NetRoute both selected the Ethernet interface and agreed (`match`); VPN correlation was `no`. With Happ TUN enabled, both selected the tunnel interface and agreed (`match`); VPN correlation was `yes`. Both snapshots were `stable`. The target resolved to different IPv4 addresses in the two runs, so the comparison confirms route selection for each actual DNS answer, not a fixed-IP A/B test.
 
 - The target domain is resolved before network-interface collection.
 - The first resolved IPv4 A-record is passed to Windows `Find-NetRoute`; no fallback destination is silently substituted when resolution fails.
@@ -15,14 +17,15 @@
 - The destination-selected interface is correlated with detected VPN interfaces, without claiming external VPN egress.
 - GUI displays the resolved destination, table analysis, Find-NetRoute agreement, and VPN correlation.
 - Unit tests cover longest-prefix selection, equal-metric ambiguity, unstable snapshots, and invalid destination input.
-- Initial implementation passed Windows CI: compile, live collector smoke-test, and 65/65 unit tests (run `51848912707`). Owner verification of destination-specific routing on Windows 10 remains pending. Only the first A-record is analyzed; multiple-address fan-out and IPv6 are deferred.
+- Initial implementation passed Windows CI: compile, live collector smoke-test, and 65/65 unit tests (run `51848912707`). Owner has now verified the main destination-specific route path in the GUI with VPN disabled and enabled. A more-specific-prefix edge case and a no-IPv4 DNS case remain to be checked. Only the first A-record is analyzed; multiple-address fan-out and IPv6 are deferred.
 
 ## Owner verification — 2026-12-26
 
 - `python -m compileall -q src tests` completed without errors.
-- `python -m unittest discover -s tests -v`: **59/59 passed**.
+- `python -m unittest discover -s tests -v`: **59/59 passed** on the pre-QUEST 005 code (2026-12-26).
 - Owner confirmed GUI works correctly.
-- VPN-on and VPN-off reports supplied on 2026-12-25 both showed `stable` snapshots and the expected interface selection.
+- VPN-on and VPN-off reports supplied on 2026-12-25 showed `stable` snapshots and expected interface selection.
+- After QUEST 005, owner supplied destination-specific GUI reports (2026-12-26): both snapshots `stable`; table analysis matched `Find-NetRoute`; Ethernet selected without VPN and Happ TUN selected with VPN; VPN correlation `no` / `yes`.
 
 ## Implemented
 
@@ -115,13 +118,13 @@ The owner supplied two complete «Сеть и VPN» reports from the same Window
 
 - Third-party VPN detection is heuristic; absence of a detected adapter is not proof that no VPN or proxy is active.
 - A Windows VPN profile without an adapter mapping cannot be correlated to route selection.
-- /0 table analysis does not cover every destination; Find-NetRoute currently checks only 1.1.1.1.
+- Only the first IPv4 A-record is currently analyzed. Multiple A-record fan-out and IPv6 route selection are deferred.
 - IPv6 route selection, local HTTP/SOCKS proxy detection, DNS/WebRTC leak checks, and external VPN egress verification are deferred.
 - Snapshot consistency is checked by comparing adapter and IPv4-route fingerprints at the start and end of collection. It is not atomic and can miss a transient change that reverts before the final read.
 
 ## Next action
 
-The two owner-provided live reports have been recorded. Next, verify the netsh metric fallback and snapshot-consistency status on the owner's Windows 10 machine, then run the expanded local test suite and GUI responsiveness check. Do not start QUEST 005 until these checks are complete.
+QUEST 005 core path is verified on the owner's Windows 10. Remaining checks are a destination covered by a more-specific prefix (if one exists) and a domain with no IPv4 A-record. After those, choose the next scope from deferred multiple-A-record handling, IPv6 routing, or proxy/leak diagnostics.
 
 Run from the project root:
 
