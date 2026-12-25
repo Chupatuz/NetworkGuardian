@@ -43,10 +43,10 @@ class DiagnosticCoreTests(unittest.TestCase):
             sock.close.assert_called_once()
 
     def test_dns_returns_ipv4_addresses(self):
-        fake_result = [(None, None, None, None, ("203.0.113.10", 0))]
+        fake_result = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("203.0.113.10", 0))]
         with patch(
             "src.network_guardian.diagnostic_core.socket.getaddrinfo",
-            return_value=fake_result,
+            side_effect=[fake_result, socket.gaierror(11004, "no data")],
         ):
             self.assertEqual(check_dns("example.test")["addresses"], ["203.0.113.10"])
 
@@ -57,9 +57,14 @@ class DiagnosticCoreTests(unittest.TestCase):
 
     def test_system_dns_distinguishes_ipv6_only_name_from_nxdomain(self):
         ipv6_result = (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::10", 0, 0, 0))
-        with patch("src.network_guardian.diagnostic_core.socket.getaddrinfo", return_value=[ipv6_result]) as resolve:
+        with patch(
+            "src.network_guardian.diagnostic_core.socket.getaddrinfo",
+            side_effect=[socket.gaierror(11004, "no IPv4 data"), [ipv6_result]],
+        ) as resolve:
             result = check_dns("ipv6-only.example")
-        resolve.assert_called_once_with("ipv6-only.example", None, family=socket.AF_UNSPEC)
+        self.assertEqual(resolve.call_args_list[0].args, ("ipv6-only.example", None))
+        self.assertEqual(resolve.call_args_list[0].kwargs, {"family": socket.AF_INET})
+        self.assertEqual(resolve.call_args_list[1].kwargs, {"family": socket.AF_INET6})
         self.assertEqual(result["status"], "no_ipv4_records")
         self.assertEqual(result["addresses"], [])
         self.assertEqual(result["ipv6_addresses"], ["2001:db8::10"])
@@ -70,7 +75,7 @@ class DiagnosticCoreTests(unittest.TestCase):
             (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.10", 0)),
             (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::10", 0, 0, 0)),
         ]
-        with patch("src.network_guardian.diagnostic_core.socket.getaddrinfo", return_value=results):
+        with patch("src.network_guardian.diagnostic_core.socket.getaddrinfo", side_effect=[results[:1], results[1:]]):
             result = check_dns("dual-stack.example")
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["addresses"], ["192.0.2.10"])
