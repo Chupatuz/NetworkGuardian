@@ -282,7 +282,7 @@ class MainWindow(QMainWindow):
 
         if external_status == "ok":
             overall = "Внешнее подключение подтверждено."
-            if dns_status != "ok":
+            if dns_status not in {"ok", "no_ipv4_records"}:
                 overall += " При этом есть замечание к DNS — откройте подробности."
         else:
             overall = "Не удалось подтвердить внешнее TCP-подключение. Это не всегда означает полный обрыв интернета."
