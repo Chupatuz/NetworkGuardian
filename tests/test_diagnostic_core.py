@@ -1134,6 +1134,8 @@ class DiagnosticCoreTests(unittest.TestCase):
              patch("src.network_guardian.diagnostic_core.compare_dns_results", return_value={"status": "same"}), \
              patch("src.network_guardian.diagnostic_core.check_https", return_value={"status": "error"}), \
              patch("src.network_guardian.diagnostic_core.check_http", return_value={"status": "error"}), \
+             patch("src.network_guardian.diagnostic_core.check_https_ipv6", return_value={"status": "not_available"}), \
+             patch("src.network_guardian.diagnostic_core.check_http_ipv6", return_value={"status": "not_available"}), \
              patch("src.network_guardian.diagnostic_core.check_route", return_value={"status": "error"}) as route_check, \
              patch("src.network_guardian.diagnostic_core.check_ipv6_route_table", return_value={"status": "selected"}) as ipv6_route:
             report = run_diagnostics("ipv6-only.example")
