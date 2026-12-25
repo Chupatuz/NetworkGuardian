@@ -597,7 +597,8 @@ class DiagnosticCoreTests(unittest.TestCase):
             get_network_interfaces()
         command = run.call_args.args[0][-1]
         self.assertIn("Get-NetRoute -AddressFamily IPv4 |", command)
-        self.assertIn("Find-NetRoute -RemoteIPAddress '1.1.1.1'", command)
+        self.assertIn("$routeTarget = '1.1.1.1'", command)
+        self.assertIn("Find-NetRoute -RemoteIPAddress $routeTarget", command)
         self.assertIn("MSFT_NetRoute", command)
         self.assertIn("Get-VpnConnection -ErrorAction Stop", command)
         self.assertIn("Get-VpnConnection -AllUserConnection -ErrorAction Stop", command)
@@ -916,6 +917,75 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertIn("netsh_ipv4_interfaces=$netshIPv4Interfaces", command)
         self.assertIn("snapshot_consistent=$snapshotConsistent", command)
         self.assertIn("$finalIPv4Routes = @(Get-NetRoute -AddressFamily IPv4", command)
+
+
+    def test_destination_route_uses_longest_prefix_over_default_route(self):
+        result = parse_network_snapshot({
+            "adapters": [],
+            "configurations": [],
+            "ipv4_routes": [
+                {"InterfaceIndex": 8, "DestinationPrefix": "0.0.0.0/0",
+                 "NextHop": "192.0.2.1", "RouteMetric": 0, "InterfaceMetric": 25},
+                {"InterfaceIndex": 39, "DestinationPrefix": "203.0.113.0/24",
+                 "NextHop": "0.0.0.0", "RouteMetric": 10, "InterfaceMetric": 0},
+            ],
+            "find_net_route": {"InterfaceIndex": 39, "DestinationPrefix": "203.0.113.0/24",
+                               "NextHop": "0.0.0.0", "RouteMetric": 10, "InterfaceMetric": 0},
+            "find_net_route_destination": "203.0.113.7",
+            "vpn_connections": [],
+            "vpn_collection_succeeded": True,
+            "snapshot_consistent": True,
+        })
+        analysis = result["ipv4_routing"]["destination_route_analysis"]
+        self.assertEqual(analysis["status"], "selected")
+        self.assertEqual(analysis["selected_interface_index"], 39)
+        self.assertEqual(analysis["prefix_length"], 24)
+        self.assertEqual(analysis["agreement"], "match")
+
+    def test_destination_route_keeps_equal_metric_interface_tie_unknown(self):
+        result = parse_network_snapshot({
+            "adapters": [],
+            "configurations": [],
+            "ipv4_routes": [
+                {"InterfaceIndex": 8, "DestinationPrefix": "203.0.113.0/24",
+                 "NextHop": "192.0.2.1", "RouteMetric": 10, "InterfaceMetric": 5},
+                {"InterfaceIndex": 39, "DestinationPrefix": "203.0.113.0/24",
+                 "NextHop": "0.0.0.0", "RouteMetric": 10, "InterfaceMetric": 5},
+            ],
+            "find_net_route": {"InterfaceIndex": 39, "DestinationPrefix": "203.0.113.0/24"},
+            "find_net_route_destination": "203.0.113.7",
+            "vpn_connections": [],
+            "vpn_collection_succeeded": True,
+            "snapshot_consistent": True,
+        })
+        analysis = result["ipv4_routing"]["destination_route_analysis"]
+        self.assertEqual(analysis["status"], "unknown")
+        self.assertIsNone(analysis["selected_interface_index"])
+        self.assertEqual(analysis["agreement"], "unverified")
+
+    def test_destination_route_is_suppressed_for_unstable_snapshot(self):
+        result = parse_network_snapshot({
+            "adapters": [],
+            "configurations": [],
+            "ipv4_routes": [
+                {"InterfaceIndex": 39, "DestinationPrefix": "203.0.113.0/24",
+                 "NextHop": "0.0.0.0", "RouteMetric": 10, "InterfaceMetric": 0},
+            ],
+            "find_net_route": {"InterfaceIndex": 39},
+            "find_net_route_destination": "203.0.113.7",
+            "vpn_connections": [],
+            "vpn_collection_succeeded": True,
+            "snapshot_consistent": False,
+        })
+        analysis = result["ipv4_routing"]["destination_route_analysis"]
+        self.assertEqual(analysis["status"], "unstable_snapshot")
+        self.assertIsNone(analysis["selected_interface_index"])
+
+    def test_network_collector_rejects_non_ipv4_destination(self):
+        with patch("src.network_guardian.diagnostic_core.subprocess.run") as run:
+            result = get_network_interfaces("example.com")
+        self.assertEqual(result["status"], "error")
+        run.assert_not_called()
 
 
 if __name__ == "__main__":
