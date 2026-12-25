@@ -774,6 +774,36 @@ class DiagnosticCoreTests(unittest.TestCase):
         self.assertEqual(analysis["status"], "unknown")
         self.assertIsNone(analysis["selected_interface_index"])
 
+    def test_disagreeing_powershell_and_netsh_metrics_remain_unknown(self):
+        result = parse_network_snapshot({
+            "adapters": [
+                {"Name": "Tunnel", "InterfaceDescription": "Wintun Tunnel", "ifIndex": 42,
+                 "Status": "Up", "Virtual": True, "HardwareInterface": False},
+                {"Name": "Ethernet", "InterfaceDescription": "Ethernet Controller", "ifIndex": 7,
+                 "Status": "Up", "Virtual": False, "HardwareInterface": True},
+            ],
+            "configurations": [],
+            "default_routes": [
+                {"InterfaceIndex": 42, "NextHop": "0.0.0.0", "RouteMetric": 0, "InterfaceMetric": None},
+                {"InterfaceIndex": 7, "NextHop": "192.0.2.1", "RouteMetric": 0, "InterfaceMetric": None},
+            ],
+            "interface_metrics": [
+                {"InterfaceIndex": 42, "InterfaceMetric": 25},
+                {"InterfaceIndex": 7, "InterfaceMetric": 30},
+            ],
+            "netsh_ipv4_interfaces": (
+                "Idx Met MTU State Name\\n"
+                " 42   5 1500 connected Tunnel\\n"
+                "  7  30 1500 connected Ethernet\\n"
+            ),
+            "vpn_connections": [],
+        })
+        analysis = result["ipv4_routing"]["default_route_analysis"]
+        self.assertEqual(analysis["status"], "unknown")
+        tunnel = next(r for r in result["default_routes"] if r["interface_index"] == 42)
+        self.assertIsNone(tunnel["interface_metric"])
+        self.assertEqual(tunnel["interface_metric_source"], "conflicting_observations")
+
     def test_multiple_default_routes_on_one_interface_still_identify_interface(self):
         result = parse_network_snapshot({
             "adapters": [
