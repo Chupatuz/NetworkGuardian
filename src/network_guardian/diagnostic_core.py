@@ -932,7 +932,11 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
             find_index = _optional_int(raw_find.get("ifIndex"))
         find_route = {
             "status": "ok" if find_index is not None else "unknown",
-            "destination": str(payload.get("find_net_route_destination") or "1.1.1.1"),
+            "destination": (
+                str(payload.get("find_net_route_destination"))
+                if payload.get("find_net_route_destination") is not None
+                else ("1.1.1.1" if "find_net_route_destination" not in payload else None)
+            ),
             "interface_index": find_index,
             "destination_prefix": raw_find.get("DestinationPrefix"),
             "next_hop": raw_find.get("NextHop"),
@@ -944,7 +948,11 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     else:
         find_route = {
             "status": "unknown",
-            "destination": str(payload.get("find_net_route_destination") or "1.1.1.1"),
+            "destination": (
+                str(payload.get("find_net_route_destination"))
+                if payload.get("find_net_route_destination") is not None
+                else ("1.1.1.1" if "find_net_route_destination" not in payload else None)
+            ),
             "interface_index": None, "message": "Результат Find-NetRoute недоступен.",
         }
     destination_ip = payload.get("find_net_route_destination")
