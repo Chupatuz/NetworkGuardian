@@ -144,7 +144,7 @@
 - [x] Correlate the destination-selected interface with detected VPN interfaces without claiming successful external VPN egress.
 - [x] Display the destination IP, selected interface, comparison, and VPN correlation in the GUI.
 - [x] Add unit tests for longest-prefix selection, metric ties, unstable snapshots, and invalid destination input.
-- [ ] CI compile, Windows collector smoke-test, and full unit suite pass.
+- [x] GitHub Actions for code commit `fd9571a` (run `51848678561`): compile, Windows collector smoke-test, and **63/63 unit tests passed**.
 - [ ] Owner updates the branch and verifies the destination route in GUI with VPN on and off.
 - [ ] Test a destination with a more-specific route (if one exists) and a domain with no IPv4 A record.
 
