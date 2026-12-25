@@ -643,7 +643,16 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
         if isinstance(item, dict)
     ]
     for index, metric in netsh_metrics.items():
-        if index not in powershell_metrics and index not in conflicting_metric_indexes:
+        if index in powershell_metrics:
+            if powershell_metrics[index] != metric:
+                # Preserve both observations so downstream normalization marks
+                # the interface metric as conflicting instead of choosing one.
+                normalized_metrics.append({
+                    "InterfaceIndex": index,
+                    "InterfaceMetric": metric,
+                    "MetricSource": "netsh interface ipv4",
+                })
+        elif index not in conflicting_metric_indexes:
             normalized_metrics.append({
                 "InterfaceIndex": index,
                 "InterfaceMetric": metric,
