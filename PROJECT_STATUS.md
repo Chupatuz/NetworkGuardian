@@ -2,9 +2,9 @@
 
 **Project:** Network Guardian  
 **Date:** 2026-12-26  
-**Current stage:** QUEST 005 — IPv4 route analysis and IPv6-only DNS edge handling implemented; CI and owner verification of latest changes pending  
+**Current stage:** QUEST 005 — IPv4 route analysis implemented; Windows DNS Client A/AAAA resolution implemented and CI-verified; owner verification pending  
 **Active development branch:** `dev/quest-001-diagnostic-core`  
-**Previous CI-verified code commit:** `bc5fb1e1020381f0780f43db77a3966e3b74718c` (Windows CI run `51848912707`: compile + collector smoke-test + **65/65 tests passed**). The latest DNS/GUI correction has not yet been run in CI.
+**Latest DNS resolver CI:** commit `b7b04174c539a1af124b8196ab64e55bb941d13b`, Windows CI run `51854952501`: compile, live collector smoke test, and unit-test step passed.
 
 ## QUEST 005 — Destination-specific IPv4 route analysis
 
@@ -12,13 +12,13 @@
 
 - The target domain is resolved before network-interface collection.
 - The first resolved IPv4 A-record is passed to Windows `Find-NetRoute`; no fallback destination is silently substituted when resolution fails.
-- System DNS now requests both address families. IPv4 addresses remain the route-analysis input; IPv6 addresses are reported separately. An IPv6-only result is classified as `no_ipv4_records`, not `nxdomain`.
+- Windows DNS Client (`Resolve-DnsName`) now queries A and AAAA independently. This replaces Winsock `getaddrinfo` for system DNS results after the owner demonstrated that Python 3.14 returned Winsock 11004 for IPv6 even though PowerShell resolved AAAA. IPv4 addresses remain the route-analysis input; IPv6 addresses are reported separately. An IPv6-only result is classified as `no_ipv4_records`, not `nxdomain`.
 - The normalized IPv4 route table is analyzed with longest-prefix match. For equally specific candidates, the sum of RouteMetric and InterfaceMetric is compared only when all required metrics are present. Cross-interface ties or incomplete metrics remain `unknown`.
 - The table-derived interface is compared with the interface returned by Windows Find-NetRoute. The report distinguishes `match`, `mismatch`, and `unverified`.
 - The destination-selected interface is correlated with detected VPN interfaces, without claiming external VPN egress.
 - GUI displays the resolved destination, table analysis, Find-NetRoute agreement, and VPN correlation. If there is no IPv4 destination, it explicitly says Find-NetRoute was not run; IPv6 DNS answers are shown separately.
 - Unit tests cover longest-prefix selection, equal-metric ambiguity, unstable snapshots, and invalid destination input.
-- Initial implementation passed Windows CI: compile, live collector smoke-test, and 65/65 unit tests (run `51848912707`). Owner has now verified the main destination-specific route path in the GUI with VPN disabled and enabled. The owner checked available routes and found no meaningful more-specific public Internet prefix to test. The owner also checked `ipv6.google.com`: system DNS and Cloudflare returned an AAAA answer and no A answer. The code now distinguishes IPv6-only DNS results from NXDOMAIN and clarifies skipped IPv4 route lookup. Only the first A-record is analyzed; multiple-address fan-out and IPv6 route selection remain deferred.
+- Initial implementation passed Windows CI: compile, live collector smoke-test, and 65/65 unit tests (run `51848912707`). Owner has now verified the main destination-specific route path in the GUI with VPN disabled and enabled. The owner checked available routes and found no meaningful more-specific public Internet prefix to test. The owner also checked `ipv6.google.com`: system DNS and Cloudflare returned an AAAA answer and no A answer. The code now distinguishes IPv6-only DNS results from NXDOMAIN and clarifies skipped IPv4 route lookup. A follow-up replaced Winsock resolution with independent Windows DNS Client A/AAAA queries; CI run `51854952501` passed compilation, live collector smoke test, and the unit-test step. Owner verification of the new resolver is pending. Only the first A-record is analyzed; multiple-address fan-out and IPv6 route selection remain deferred.
 
 ## Owner verification — 2026-12-26
 
@@ -125,7 +125,7 @@ The owner supplied two complete «Сеть и VPN» reports from the same Window
 
 ## Next action
 
-Run `python -m compileall -q src tests` and `python -m unittest discover -s tests -v` on the owner's Windows 10 installation against the latest changes. After CI and owner verification, close QUEST 005 and begin QUEST 006 — IPv6 route selection.
+Run `git pull origin dev/quest-001-diagnostic-core`, then `python -m compileall -q src tests` and `python -m unittest discover -s tests -v` on the owner's Windows 10 installation. Launch the GUI and test `ipv6.google.com`; expect `status: no_ipv4_records`, `addresses: []`, and a non-empty `ipv6_addresses`. After owner verification, close QUEST 005 and begin QUEST 006 — IPv6 route selection.
 
 Run from the project root:
 
@@ -142,4 +142,4 @@ GitHub CI validates code on a clean Windows runner. It cannot verify the owner's
 
 ### DNS family-isolation follow-up (2026-12-26)
 
-The owner confirmed that PowerShell `Resolve-DnsName ipv6.google.com -Type AAAA` returns the same AAAA address through both the configured system resolver and Cloudflare. The app report still showed Winsock error 11004 with an empty IPv6 list. The system DNS implementation has therefore been changed to issue independent AF_INET and AF_INET6 lookups: an empty/no-data result for A records must not suppress a valid AAAA result. Regression tests were updated. The latest commit is awaiting CI and owner-side Windows 10 verification; do not mark this fix validated until both complete.
+The owner confirmed that PowerShell resolves an AAAA record for `ipv6.google.com`, while Python 3.14.7 `socket.getaddrinfo` returns Winsock 11004 for IPv6 on both `google.com` and `ipv6.google.com`. `check_dns` now queries A and AAAA independently through Windows DNS Client (`Resolve-DnsName`). Regression tests cover IPv4-only, IPv6-only, dual-stack, NXDOMAIN, timeout, and malformed output. Windows CI run `51854952501` passed compilation, live collector smoke test, and unit tests. Owner-side Windows 10 verification remains pending.
