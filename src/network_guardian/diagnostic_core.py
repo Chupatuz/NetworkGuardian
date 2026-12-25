@@ -1646,7 +1646,7 @@ try {
 
 
 
-def _analyze_ipv6_configuration(payload: dict[str, Any], default_route_analysis: dict[str, Any]) -> dict[str, Any]:
+def _analyze_ipv6_configuration(payload: dict[str, Any], default_route_analysis: dict[str, Any], destination_route_analysis: dict[str, Any]) -> dict[str, Any]:
     """Explain likely IPv6 configuration blockers without treating ICMP silence as proof."""
     if payload.get("snapshot_consistent") is not True:
         return {"status": "unknown", "reason": "snapshot_unverified", "message": "Снимок IPv6-конфигурации нестабилен или не подтверждён; причина не определяется.", "confidence": "none"}
@@ -1684,7 +1684,7 @@ def _analyze_ipv6_configuration(payload: dict[str, Any], default_route_analysis:
     if probe is None and len(probes) == 1: probe = probes[0]
     if all_disabled:
         reason, message, confidence = "ipv6_disabled", "Привязка IPv6 отключена на всех обнаруженных активных сетевых адаптерах.", "high"
-    elif usable and not default_selected:
+    elif usable and not default_selected and destination_route_analysis.get("status") != "selected":
         reason, message, confidence = "no_default_route", "На интерфейсах есть IPv6 unicast-адреса, но маршрут IPv6 по умолчанию (::/0) не выбран. Проверьте таблицу маршрутов и настройки шлюза.", "high"
     elif not usable and (connected or up_indexes) and (enabled or not bindings):
         reason, message = "no_usable_address", "На активных интерфейсах нет предпочтительного IPv6 unicast-адреса; link-local fe80:: сам по себе не обеспечивает доступ в Интернет."
@@ -1870,7 +1870,7 @@ def _analyze_ipv6_route_table(
         "no" if selected_index is not None and vpn_indexes else
         "unknown"
     )
-    ipv6_configuration = _analyze_ipv6_configuration(payload, default_analysis)
+    ipv6_configuration = _analyze_ipv6_configuration(payload, default_analysis, destination_analysis)
     consistency = {
         "status": "stable" if payload.get("snapshot_consistent") is True else "unverified",
         "message": (
