@@ -1353,6 +1353,14 @@ class IPv6RouteTableTests(unittest.TestCase):
         }, {"status": "not_found"}, {"status": "selected"})
         self.assertEqual(result["reason"], "route_present")
 
+    def test_ipv6_diagnosis_does_not_call_ambiguous_routes_missing(self):
+        from src.network_guardian.diagnostic_core import _analyze_ipv6_configuration
+        result = _analyze_ipv6_configuration({
+            "snapshot_consistent": True,
+            "ip_addresses": [{"InterfaceIndex": 8, "IPAddress": "2001:4860::10", "AddressState": "Preferred"}],
+        }, {"status": "unknown"}, {"status": "unknown"})
+        self.assertEqual(result["reason"], "unknown")
+
     def test_ipv6_diagnosis_remains_unknown_for_unstable_snapshot(self):
         from src.network_guardian.diagnostic_core import _analyze_ipv6_configuration
         result = _analyze_ipv6_configuration({
