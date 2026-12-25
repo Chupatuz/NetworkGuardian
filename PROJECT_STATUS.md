@@ -6,9 +6,9 @@
 **Active development branch:** `dev/quest-001-diagnostic-core`  
 **Latest QUEST007 Windows CI:** code commit `6d032f1721b37b737e9a27f2d93a6c6cb30f5e3b`, run `51859249947`: compilation passed, live Windows network collector smoke test passed, and 92/92 unit tests passed. The new IPv6 collector fields are covered by unit tests; owner-side live validation remains pending.
 
-## QUEST007 follow-up — IPv6 address-state visibility (CI pending)
+## QUEST007 follow-up — IPv6 address-state visibility and numeric-enum correction
 
-The owner's two reports show a stable absence of IPv6 routes and no Preferred IPv6 unicast addresses in the QUEST007 collector, while the general adapter summary lists link-local and ULA addresses. These views may differ because the diagnosis intentionally counted only Preferred addresses. The follow-up now exposes the complete `Get-NetIPAddress` inventory with `AddressState`, prefix metadata, active-interface membership, counts by state, assigned unicast versus Preferred counts, and active interfaces with unknown `ms_tcpip6` binding evidence. The GUI shows these diagnostics. Windows CI run `51859777632` passed compilation, live collector smoke test, and 94/94 unit tests. Owner-side verification of the new fields remains pending.
+The owner supplied a fresh Windows 10 GUI report after the numeric `NL_DAD_STATE` correction. The report now shows `address_state_raw: "4"` as `preferred` and `"3"` as `deprecated`; raw values are retained and counts are grouped by canonical state. The diagnosis changes from the earlier false `no_usable_address` to `no_default_route`, consistent with the stable empty IPv6 route table and Windows Find-NetRoute result. The active non-link-local address is ULA (`fdfd::/64`), not a global IPv6 address; link-local addresses are local-scope only. Thus the correction fixes state interpretation; it does not restore IPv6 Internet routing. Windows CI run `51860260910` passed compilation, live collector smoke test, and 96/96 unit tests. Owner-side GUI verification is complete; local compileall and full unit-suite rerun remain pending.
 
 ## QUEST 007 — IPv6 configuration and cause-of-no-route diagnosis (implemented; verification pending)
 
