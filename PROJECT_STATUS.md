@@ -195,3 +195,8 @@ Implemented on the development branch:
 - Regression tests for transport, missing AAAA, route input/PowerShell output, traceroute family, and IPv6-only orchestration.
 
 **Not yet verified:** Windows CI for the new commit and owner-side Windows 10 tests. This is not yet a full IPv6 route-table implementation: route metrics, longest-prefix selection, split tunnel, VPN correlation, snapshot consistency, and multiple AAAA addresses remain pending.
+
+
+## IPv6 AddressState correction — 2026-12-26
+
+A review of the owner's latest Windows 10 report identified a representation mismatch: PowerShell JSON supplied AddressState as numeric NL_DAD_STATE values, while the analyzer compared only textual names. The analyzer now normalizes all five Windows values (0 Invalid, 1 Tentative, 2 Duplicate, 3 Deprecated, 4 Preferred), preserves the raw value for audit, and counts by normalized state. The GUI displays both normalized and raw state values. Regression tests cover all five numeric values and textual/numeric Preferred equivalence. Windows CI and owner-side verification are pending; no claim is made that the IPv6 route itself has been restored.
