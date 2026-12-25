@@ -1097,7 +1097,6 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     )
     result["ipv4_routing"] = {
         "default_route_analysis": default_analysis,
-        "ipv6_configuration_diagnosis": ipv6_configuration,
         "split_tunnel_analysis": split_analysis,
         "ipv4_route_selection": ipv4_selection,
         "find_net_route": find_route,
@@ -1896,6 +1895,7 @@ def _analyze_ipv6_route_table(
             "traffic_through_detected_vpn": traffic,
         },
         "default_route_analysis": default_analysis,
+        "ipv6_configuration_diagnosis": ipv6_configuration,
         "split_tunnel_analysis": split_analysis,
         "find_net_route": find,
         "snapshot_consistency": consistency,
