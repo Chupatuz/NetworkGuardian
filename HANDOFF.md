@@ -153,4 +153,4 @@ Implemented on dev/quest-001-diagnostic-core:
 - GUI shows each IPv6 address with normalized state, raw Windows value, and address type.
 - Regression tests cover all five numeric enum values and equivalent textual/numeric Preferred values.
 
-Pending: Windows CI result and owner-side compileall, unit tests, and a fresh GUI report. This correction fixes state interpretation only; it does not add an IPv6 global address or route and does not prove external IPv6 connectivity.
+Windows CI run 51860260910 passed compilation, the live Windows collector smoke test, and 96/96 unit tests. Pending: owner-side compileall, unit tests, and a fresh GUI report. This correction fixes state interpretation only; it does not add an IPv6 global address or route and does not prove external IPv6 connectivity.
