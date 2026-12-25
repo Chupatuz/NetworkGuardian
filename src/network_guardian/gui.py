@@ -333,6 +333,8 @@ class MainWindow(QMainWindow):
             f"IPv6 HTTP: {http_ipv6.get('status', 'unknown')} — {http_ipv6.get('message', '')}",
             f"IPv6-маршрут к назначению: {STATUS_LABELS.get(ipv6_route.get('status', 'unknown'), ipv6_route.get('status', 'unknown'))} — интерфейс №{ipv6_route.get('interface_index') if ipv6_route.get('interface_index') is not None else 'не определён'} ({ipv6_route.get('interface_alias') or 'имя не получено'})",
             ipv6_route.get("message", "IPv6-маршрут не проверен."),
+            f"Причина состояния IPv6: {ipv6_route.get('ipv6_configuration_diagnosis', {}).get('status', 'unknown')} — {ipv6_route.get('ipv6_configuration_diagnosis', {}).get('message', 'нет данных')}",
+            f"Уверенность диагностики IPv6: {ipv6_route.get('ipv6_configuration_diagnosis', {}).get('confidence', 'не определена')}",
             f"IPv6 default route: {ipv6_route.get('default_route_analysis', {}).get('status', 'unknown')} — {ipv6_route.get('default_route_analysis', {}).get('message', 'нет данных')}",
             f"IPv6 split tunnel /1: {ipv6_route.get('split_tunnel_analysis', {}).get('status', 'unknown')} — {ipv6_route.get('split_tunnel_analysis', {}).get('message', 'нет данных')}",
             f"Сверка таблицы с Find-NetRoute: {ipv6_route.get('destination_route_analysis', {}).get('agreement', 'unverified')}",
