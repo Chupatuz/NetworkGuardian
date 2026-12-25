@@ -347,7 +347,7 @@ def _parse_netsh_ipv4_interface_metrics(output: Any) -> dict[int, int]:
     if not isinstance(output, str):
         return metrics
     for line in output.splitlines():
-        match = re.match(r"^\\s*(\\d+)\\s+(\\d+)\\s+\\d+\\s+\\S+\\s+.+$", line)
+        match = re.match(r"^\s*(\d+)\s+(\d+)\s+\d+\s+\S+\s+.+$", line)
         if not match:
             continue
         index, metric = int(match.group(1)), int(match.group(2))
@@ -426,6 +426,14 @@ def _parse_network_snapshot_legacy(payload: Any) -> dict[str, Any]:
     interface_metrics, conflicting_interface_metrics = _interface_metric_values(
         payload.get("interface_metrics")
     )
+    interface_metric_sources = {
+        _optional_int(item.get("InterfaceIndex")): str(item.get("MetricSource") or "Get-NetIPInterface")
+        for item in _items(payload.get("interface_metrics"))
+        if isinstance(item, dict)
+        and _optional_int(item.get("InterfaceIndex")) is not None
+        and _optional_int(item.get("InterfaceMetric")) is not None
+        and _optional_int(item.get("InterfaceIndex")) not in conflicting_interface_metrics
+    }
     routes = {}
     for item in _items(payload.get("default_routes")):
         if isinstance(item, dict):
@@ -443,7 +451,7 @@ def _parse_network_snapshot_legacy(payload: Any) -> dict[str, Any]:
                 metric_source = "conflicting_observations"
             else:
                 raw_interface_metric = interface_metrics.get(idx)
-                metric_source = "Get-NetIPInterface" if raw_interface_metric is not None else None
+                metric_source = interface_metric_sources.get(idx) if raw_interface_metric is not None else None
             interface_metric = _optional_int(raw_interface_metric)
 
             effective_metric = (
@@ -629,8 +637,8 @@ def parse_network_snapshot(payload: Any) -> dict[str, Any]:
     )
     netsh_metrics = _parse_netsh_ipv4_interface_metrics(payload.get("netsh_ipv4_interfaces"))
     normalized_metrics = [
-        {"InterfaceIndex": index, "InterfaceMetric": metric, "MetricSource": "Get-NetIPInterface"}
-        for index, metric in powershell_metrics.items()
+        dict(item) for item in _items(payload.get("interface_metrics"))
+        if isinstance(item, dict)
     ]
     for index, metric in netsh_metrics.items():
         if index not in powershell_metrics and index not in conflicting_metric_indexes:
