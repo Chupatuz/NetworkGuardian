@@ -1182,6 +1182,9 @@ class IPv6RouteTableTests(unittest.TestCase):
         command = run.call_args.args[0][-1]
         self.assertIn("Get-NetRoute -AddressFamily IPv6", command)
         self.assertIn("Find-NetRoute", command)
+        self.assertIn("Get-NetIPAddress -AddressFamily IPv6", command)
+        self.assertIn("Get-NetAdapterBinding", command)
+        self.assertIn("ping.exe -6", command)
 
     def test_windows_network_unreachable_is_classified_as_no_route(self):
         exc = OSError("network unreachable")
@@ -1291,6 +1294,65 @@ class IPv6RouteTableTests(unittest.TestCase):
         self.assertEqual(result["status"], "unstable_snapshot")
         self.assertIsNone(result["interface_index"])
         self.assertEqual(result["traffic_through_detected_vpn"], "unknown")
+
+
+    def test_ipv6_diagnosis_detects_disabled_binding_on_all_active_adapters(self):
+        from src.network_guardian.diagnostic_core import _analyze_ipv6_configuration
+        result = _analyze_ipv6_configuration({
+            "snapshot_consistent": True, "adapters": [{"ifIndex": 8, "Status": "Up"}],
+            "ipv6_bindings": [{"InterfaceIndex": 8, "Enabled": False}],
+        }, {"status": "not_found"})
+        self.assertEqual(result["reason"], "ipv6_disabled")
+        self.assertEqual(result["confidence"], "high")
+
+    def test_ipv6_diagnosis_distinguishes_link_local_only_from_usable_address(self):
+        from src.network_guardian.diagnostic_core import _analyze_ipv6_configuration
+        result = _analyze_ipv6_configuration({
+            "snapshot_consistent": True, "adapters": [{"ifIndex": 8, "Status": "Up"}],
+            "ip_interfaces": [{"InterfaceIndex": 8, "ConnectionState": "Connected"}],
+            "ipv6_bindings": [{"InterfaceIndex": 8, "Enabled": True}],
+            "ip_addresses": [{"InterfaceIndex": 8, "IPAddress": "fe80::1234", "AddressState": "Preferred"}],
+        }, {"status": "not_found"})
+        self.assertEqual(result["reason"], "no_usable_address")
+        self.assertEqual(result["link_local_address_count"], 1)
+        self.assertEqual(result["usable_unicast_address_count"], 0)
+
+    def test_ipv6_diagnosis_detects_missing_default_route_with_usable_address(self):
+        from src.network_guardian.diagnostic_core import _analyze_ipv6_configuration
+        result = _analyze_ipv6_configuration({
+            "snapshot_consistent": True, "adapters": [{"ifIndex": 8, "Status": "Up"}],
+            "ipv6_bindings": [{"InterfaceIndex": 8, "Enabled": True}],
+            "ip_addresses": [{"InterfaceIndex": 8, "IPAddress": "fd12:3456::10", "AddressState": "Preferred"}],
+        }, {"status": "not_found"})
+        self.assertEqual(result["reason"], "no_default_route")
+        self.assertEqual(result["usable_unicast_address_count"], 1)
+
+    def test_ipv6_gateway_no_reply_is_uncertain_not_proof_of_unreachable(self):
+        from src.network_guardian.diagnostic_core import _analyze_ipv6_configuration
+        result = _analyze_ipv6_configuration({
+            "snapshot_consistent": True,
+            "gateway_probe": [{"InterfaceIndex": 8, "NextHop": "fe80::1", "Status": "no_reply"}],
+        }, {"status": "selected", "selected_interface_index": 8})
+        self.assertEqual(result["reason"], "gateway_no_reply")
+        self.assertEqual(result["confidence"], "low")
+        self.assertIn("не доказывает", result["message"])
+
+    def test_ipv6_gateway_reply_is_reported_separately(self):
+        from src.network_guardian.diagnostic_core import _analyze_ipv6_configuration
+        result = _analyze_ipv6_configuration({
+            "snapshot_consistent": True,
+            "gateway_probe": [{"InterfaceIndex": 8, "NextHop": "fe80::1", "Status": "reply"}],
+        }, {"status": "selected", "selected_interface_index": 8})
+        self.assertEqual(result["reason"], "gateway_reply")
+
+    def test_ipv6_diagnosis_remains_unknown_for_unstable_snapshot(self):
+        from src.network_guardian.diagnostic_core import _analyze_ipv6_configuration
+        result = _analyze_ipv6_configuration({
+            "snapshot_consistent": False, "adapters": [{"ifIndex": 8, "Status": "Up"}],
+            "ipv6_bindings": [{"InterfaceIndex": 8, "Enabled": False}],
+        }, {"status": "not_found"})
+        self.assertEqual(result["reason"], "snapshot_unverified")
+        self.assertEqual(result["confidence"], "none")
 
 
 if __name__ == "__main__":
