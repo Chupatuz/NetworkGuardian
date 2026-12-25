@@ -2,9 +2,9 @@
 
 **Project:** Network Guardian  
 **Date:** 2026-12-26  
-**Current stage:** QUEST 006 — IPv6 transport, full destination route-table analysis, VPN correlation, and GUI integration committed; Windows CI and owner verification pending  
+**Current stage:** QUEST 006 — IPv6 transport, full destination route-table analysis, VPN correlation, and GUI integration committed; Windows CI passed, owner verification pending  
 **Active development branch:** `dev/quest-001-diagnostic-core`  
-**Latest confirmed DNS resolver CI:** commit `b7b04174c539a1af124b8196ab64e55bb941d13b`, Windows CI run `51854952501`: compile, live collector smoke test, and unit-test step passed. The owner has since confirmed populated AAAA results for IPv6-only and dual-stack targets.
+**Latest QUEST006 Windows CI:** commit `364cf1e1ffec5951da7cea3e51851e5775a557f3`, run `51857538951`: compilation passed, live Windows network collector smoke test passed, and 82/82 unit tests passed. The owner has confirmed populated AAAA results for IPv6-only and dual-stack targets.
 
 ## QUEST 006 — IPv6 diagnostics (implementation committed; verification pending)
 
@@ -19,7 +19,7 @@
 - GUI shows IPv6 destination route, default route, split tunnel, Find-NetRoute agreement, VPN correlation, and snapshot consistency.
 - Regression tests cover longest-prefix, metric choice and ties, split tunnel, missing route, unstable snapshots, and Windows network-unreachable classification.
 - The owner's supplied reports show IPv6 AAAA resolution succeeds, but IPv6 connection attempts and Find-NetRoute fail with Windows network-unreachable errors. This indicates no usable IPv6 route was available in those snapshots; it does not mean DNS failed or that IPv4 connectivity is broken.
-- Latest QUEST006 commits: implementation and tests are committed; Windows CI and owner-side Windows 10 verification are pending.
+- Windows CI passed for QUEST006 commit `364cf1e1ffec5951da7cea3e51851e5775a557f3` (run `51857538951`): compile, live collector smoke test, and 82/82 unit tests. Owner-side Windows 10 verification of the new route-table collector remains pending.
 
 ## QUEST 005 — Destination-specific IPv4 route analysis
 
