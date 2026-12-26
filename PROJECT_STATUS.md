@@ -200,3 +200,8 @@ Implemented on the development branch:
 ## IPv6 AddressState correction — 2026-12-26
 
 A review of the owner's latest Windows 10 report identified a representation mismatch: PowerShell JSON supplied AddressState as numeric NL_DAD_STATE values, while the analyzer compared only textual names. The analyzer now normalizes all five Windows values (0 Invalid, 1 Tentative, 2 Duplicate, 3 Deprecated, 4 Preferred), preserves the raw value for audit, and counts by normalized state. The GUI displays both normalized and raw state values. Regression tests cover all five numeric values and textual/numeric Preferred equivalence. Windows CI run 51860260910 passed compilation, the live Windows collector smoke test, and 96/96 unit tests. Owner-side Windows 10 verification remains pending; no claim is made that the IPv6 route itself has been restored.
+
+
+## IPv6 Router Advertisement investigation — 2026-12-26
+
+The owner investigated whether missing IPv6 routing is caused by absent Router Advertisements, firewall filtering, the LAN router, or the ISP. Current evidence is inconclusive: DNS AAAA resolution works, but prior Windows route-table and Find-NetRoute checks found no usable IPv6 route. Firewall rule inspection has not established ICMPv6 RA blocking. The supplied PktMon text export contains IPv4/ARP packet records and IPv6 component metadata, but no identifiable IPv6 Ethernet frames or ICMPv6 RA/RS/NS/NA records. This is a limitation of the supplied capture/export, not proof that RA are absent from the network. Continue with a verified physical-Ethernet capture and keep raw packet logs/private identifiers out of the public repository. Full record: `docs/SESSION_NOTES_2026-12-26_IPV6_RA.md`.
