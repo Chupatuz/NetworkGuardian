@@ -1,0 +1,34 @@
+name: Windows tests
+
+on:
+  push:
+    branches:
+      - dev/quest-001-diagnostic-core
+  pull_request:
+    branches:
+      - dev/quest-001-diagnostic-core
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Compile source and tests
+        run: python -m compileall -q src tests
+      - name: Smoke-test the live Windows network collector
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          python -c "from src.network_guardian.diagnostic_core import get_network_interfaces; r = get_network_interfaces(); print('status:', r.get('status')); print('message:', r.get('message')); print('adapter_count:', len(r.get('adapters', []))); assert r.get('status') in {'ok', 'partial'}, r"
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v

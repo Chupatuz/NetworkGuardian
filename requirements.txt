@@ -1,0 +1,2 @@
+# Desktop interface dependency
+PySide6>=6.8
