@@ -154,3 +154,10 @@ Implemented on dev/quest-001-diagnostic-core:
 - Regression tests cover all five numeric enum values and equivalent textual/numeric Preferred values.
 
 Windows CI run 51860260910 passed compilation, the live Windows collector smoke test, and 96/96 unit tests. The owner's fresh Windows 10 GUI report confirms raw value 4 is shown as preferred and raw value 3 as deprecated, with canonical state counts. The diagnosis now reports no_default_route rather than the earlier false no_usable_address. The active non-link-local address is ULA (fdfd::/64), not a global IPv6 address; no IPv6 default or destination route exists, and Find-NetRoute still reports not_found. This correction fixes state interpretation only; it does not add a global IPv6 address or restore IPv6 Internet routing. Owner-side compileall and full local unit-suite rerun remain pending.
+
+
+## Session handoff — 2026-12-26: IPv6 RA investigation
+
+See [`docs/SESSION_NOTES_2026-12-26_IPV6_RA.md`](docs/SESSION_NOTES_2026-12-26_IPV6_RA.md) for the full session record. Key boundary: the supplied UTF-16 PktMon text export spans approximately 02:52:54–02:55:11 and contains IPv4/ARP packet records plus IPv6 component metadata, but no identifiable IPv6 Ethernet frames (`ethertype IPv6 / 0x86dd`) or ICMPv6 RA/RS/NS/NA packet records. This does not prove RA are absent on the network; capture scope/interface visibility must be validated. Firewall output so far does not prove RA blocking. Do not attribute the missing IPv6 route to Windows Firewall, the LAN router, or the ISP yet.
+
+Next session: repeat PktMon on the physical Ethernet path with verified capture visibility and no overly narrow filter; correlate any RA source and MAC only after checking neighbor/ARP data. If needed, distinguish LAN-side router advertisements from WAN/provider-side behavior. Keep raw ETL/TXT and private network identifiers out of the public repository. No application code or network configuration was changed in this investigation.
